@@ -91,3 +91,6 @@ class BuyurtmaSerializer(serializers.ModelSerializer):
             "yaratilgan_vaqti",
         ]
         read_only_fields = ["id", "holat", "yaratilgan_vaqti"]
+
+BuyurtmaCreateSerializer = BuyurtmaSerializer
+BuyurtmaListSerializer = BuyurtmaSerializer
