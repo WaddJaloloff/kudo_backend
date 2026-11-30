@@ -1,25 +1,40 @@
-from rest_framework import viewsets
-from .models import Mahsulot, Avtomobil, MahsulotKategoriya
+import secrets
+
+from django.conf import settings
+from django.db.models import Count, Q
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
+from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
+from rest_framework.views import APIView
+
+from .models import Avtomobil, Buyurtma, Mahsulot, MahsulotKategoriya
+from .pricing import SavatXatosi, hisobla
 from .serializers import (
-    MahsulotSerializer,
     AvtomobilSerializer,
+    CheckoutSerializer,
     MahsulotKategoriyaSerializer,
+    MahsulotSerializer,
 )
 
-class AvtomobilViewSet(viewsets.ModelViewSet):
+
+class AvtomobilViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Avtomobil.objects.all()
     serializer_class = AvtomobilSerializer
 
-class MahsulotKategoriyaViewSet(viewsets.ModelViewSet):
+
+class MahsulotKategoriyaViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = MahsulotKategoriya.objects.all()
     serializer_class = MahsulotKategoriyaSerializer
 
-class MahsulotViewSet(viewsets.ModelViewSet):
+
+class MahsulotViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = MahsulotSerializer
 
     def get_queryset(self):
         qs = (Mahsulot.objects.all()
-              .prefetch_related("rasmlar", "xususiyatlar", "avtomobillar")
+              .prefetch_related("rasmlar", "xususiyatlar", "avtomobillar",
+                                "variantlar__avtomobil", "variantlar__mahsulot")
               .select_related("mahsulot_kategoriyasi"))
         avtomobil = self.request.query_params.get("avtomobil")
         kategoriya = self.request.query_params.get("kategoriya")
@@ -29,34 +44,53 @@ class MahsulotViewSet(viewsets.ModelViewSet):
             qs = qs.filter(mahsulot_kategoriyasi__slug=kategoriya)
         return qs.distinct()
 
-from rest_framework.views import APIView
-from rest_framework.response import Response
-from rest_framework import status
-from .models import Buyurtma
-from .serializers import BuyurtmaCreateSerializer, BuyurtmaListSerializer
-from .telegram_notify import send_order_notification
+    @action(detail=True, methods=["get"])
+    def tavsiyalar(self, request, pk=None):
+        """Tanlangan mashina uchun boshqa mos ehtiyot qismlar (6 tagacha).
 
-class BuyurtmaCreateView(APIView):
+        ?mashina=<Avtomobil nomi yoki slug>
+        """
+        mahsulot = self.get_object()
+        mashina = (request.query_params.get("mashina") or "").strip()
+        if not mashina:
+            return Response([])
+        qs = (self.get_queryset()
+              .filter(Q(avtomobillar__nomi=mashina) | Q(avtomobillar__slug=mashina))
+              .exclude(pk=mahsulot.pk)
+              .distinct())
+        # Avval boshqa kategoriyalardan (to'ldiruvchi qismlar), keyin shu kategoriyadan
+        boshqa = list(qs.exclude(mahsulot_kategoriyasi=mahsulot.mahsulot_kategoriyasi)[:6])
+        if len(boshqa) < 6:
+            boshqa += list(qs.filter(mahsulot_kategoriyasi=mahsulot.mahsulot_kategoriyasi)[: 6 - len(boshqa)])
+        return Response(self.get_serializer(boshqa, many=True).data)
+
+
+class CheckoutThrottle(AnonRateThrottle):
+    rate = "20/hour"
+
+
+class CheckoutView(APIView):
+    """Savatdan qoralama buyurtma yaratadi va Telegram botga havola qaytaradi."""
+
     authentication_classes = []
     permission_classes = []
+    throttle_classes = [CheckoutThrottle]
 
     def post(self, request):
-        serializer = BuyurtmaCreateSerializer(data=request.data)
-        if serializer.is_valid():
-            buyurtma = serializer.save()
-            send_order_notification(buyurtma.id)
-            return Response(
-                {"id": buyurtma.id, "message": "Buyurtma muvaffaqiyatli qabul qilindi!"},
-                status=status.HTTP_201_CREATED,
-            )
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        ser = CheckoutSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        try:
+            qatorlar, jami = hisobla(ser.validated_data["mahsulotlar"])
+        except SavatXatosi as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
-    def get(self, request):
-        buyurtmalar = Buyurtma.objects.all()
-        serializer = BuyurtmaListSerializer(buyurtmalar, many=True)
-        return Response(serializer.data)
-
-
-class BuyurtmaViewSet(viewsets.ModelViewSet):
-    queryset = Buyurtma.objects.all()
-    serializer_class = BuyurtmaCreateSerializer
+        token = secrets.token_urlsafe(16)[:22]
+        b = Buyurtma.objects.create(
+            mahsulotlar=qatorlar, jami_summa=jami, izoh=ser.validated_data["izoh"],
+            holat="qoralama", token=token,
+        )
+        bot = getattr(settings, "ORDER_BOT_USERNAME", "KudoBuyurtmalarBot").lstrip("@")
+        return Response(
+            {"id": b.id, "token": token, "jami_summa": jami, "bot_url": f"https://t.me/{bot}?start=o_{token}"},
+            status=status.HTTP_201_CREATED,
+        )

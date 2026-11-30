@@ -48,6 +48,10 @@ class Mahsulot(models.Model):
 
     nomi = models.CharField("Nomi", max_length=200)
     tavsifi = models.TextField("Tavsifi")
+    narx = models.PositiveIntegerField(
+        "Narxi (so'm)", null=True, blank=True,
+        help_text="Mashina turi varianti uchun alohida narx kiritilmasa, shu narx ishlatiladi",
+    )
     yaratilgan_vaqti = models.DateTimeField("Yaratilgan vaqti", auto_now_add=True)
 
     def __str__(self):
@@ -144,30 +148,124 @@ class TasdiqlovchiKod(models.Model):
         verbose_name_plural = "Etiketka kodlari "
 
 
+class MahsulotVarianti(models.Model):
+    """Mahsulotning aniq mashina turi uchun varianti: o'z rasmi, nomi, tavsifi va narxi."""
+
+    mahsulot = models.ForeignKey(
+        Mahsulot, on_delete=models.CASCADE, related_name="variantlar", verbose_name="Mahsulot"
+    )
+    avtomobil = models.ForeignKey(
+        Avtomobil, on_delete=models.CASCADE, related_name="variantlar", verbose_name="Mashina turi"
+    )
+    nomi = models.CharField("Nomi", max_length=200, blank=True, help_text="Bo'sh qolsa — mahsulot nomi")
+    tavsifi = models.TextField("Tavsifi", blank=True, help_text="Bo'sh qolsa — mahsulot tavsifi")
+    narx = models.PositiveIntegerField("Narxi (so'm)", null=True, blank=True, help_text="Bo'sh qolsa — mahsulot narxi")
+    rasm = models.ImageField("Rasm", upload_to="products/variants/", null=True, blank=True)
+
+    def __str__(self):
+        return f"{self.mahsulot.nomi} — {self.avtomobil.nomi}"
+
+    @property
+    def amaldagi_nomi(self):
+        return self.nomi or self.mahsulot.nomi
+
+    @property
+    def amaldagi_narx(self):
+        return self.narx if self.narx is not None else self.mahsulot.narx
+
+    class Meta:
+        verbose_name = "Mashina turi varianti"
+        verbose_name_plural = "Mashina turi variantlari"
+        unique_together = ("mahsulot", "avtomobil")
+
+
+class BotMijoz(models.Model):
+    """Buyurtma botidan foydalangan mijoz — status xabarlari va rassilka uchun."""
+
+    telegram_id = models.BigIntegerField("Telegram ID", unique=True)
+    telegram_username = models.CharField("Username", max_length=255, blank=True, default="")
+    ism = models.CharField("Ism", max_length=200, blank=True, default="")
+    telefon = models.CharField("Telefon", max_length=20, blank=True, default="")
+    faol = models.BooleanField("Faol", default=True, help_text="Botni bloklagan bo'lsa — o'chadi")
+    yaratilgan_vaqti = models.DateTimeField("Yaratilgan vaqti", auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.ism or self.telegram_username or self.telegram_id}"
+
+    class Meta:
+        verbose_name = "Bot mijozi"
+        verbose_name_plural = "Bot mijozlari"
+        ordering = ["-yaratilgan_vaqti"]
+
+
 class Buyurtma(models.Model):
     """Mijozdan kelgan buyurtma"""
 
     HOLAT_CHOICES = [
+        ("qoralama", "Qoralama (botda rasmiylashtirilmoqda)"),
         ("yangi", "Yangi"),
         ("qabul_qilindi", "Qabul qilindi"),
+        ("tolandi", "To'landi"),
+        ("yolda", "Yo'lda"),
         ("yetkazildi", "Yetkazildi"),
         ("bekor_qilindi", "Bekor qilindi"),
     ]
+    TOLOV_CHOICES = [
+        ("kutilmoqda", "Kutilmoqda"),
+        ("tolandi", "To'landi"),
+        ("bekor_qilindi", "Bekor qilindi"),
+    ]
 
-    ism = models.CharField("Ismi", max_length=200)
-    telefon = models.CharField("Telefon raqami", max_length=20)
+    ism = models.CharField("Ismi", max_length=200, blank=True, default="")
+    telefon = models.CharField("Telefon raqami", max_length=20, blank=True, default="")
     izoh = models.TextField("Izoh", blank=True, default="")
     latitude = models.FloatField("Latitude", null=True, blank=True)
     longitude = models.FloatField("Longitude", null=True, blank=True)
     manzil = models.TextField("Manzil", blank=True, default="")
     mahsulotlar = models.JSONField("Mahsulotlar (JSON)", default=list)
+    jami_summa = models.PositiveBigIntegerField("Jami summa (so'm)", default=0)
     holat = models.CharField("Holat", max_length=30, choices=HOLAT_CHOICES, default="yangi")
+    tolov_holati = models.CharField("To'lov holati", max_length=20, choices=TOLOV_CHOICES, default="kutilmoqda")
+
+    # Telegram orqali rasmiylashtirish
+    token = models.CharField("Bot token", max_length=40, unique=True, null=True, blank=True, editable=False)
+    telegram_id = models.BigIntegerField("Telegram ID", null=True, blank=True)
+    telegram_username = models.CharField("Telegram username", max_length=255, blank=True, default="")
+    bot_qadam = models.CharField("Bot qadami", max_length=20, blank=True, default="", editable=False)
+    billz_yuborildi = models.BooleanField("Billzga yuborildi", default=False)
+
     yaratilgan_vaqti = models.DateTimeField("Yaratilgan vaqti", auto_now_add=True)
 
     def __str__(self):
-        return f"#{self.id} — {self.ism} ({self.telefon})"
+        return f"#{self.id} — {self.ism or self.telegram_username or 'mijoz'} ({self.telefon})"
 
     class Meta:
         verbose_name = "Buyurtma"
         verbose_name_plural = "Buyurtmalar"
         ordering = ["-yaratilgan_vaqti"]
+
+
+class PaymeTranzaksiya(models.Model):
+    """Payme Merchant API tranzaksiyasi."""
+
+    HOLAT_YARATILDI = 1
+    HOLAT_BAJARILDI = 2
+    HOLAT_BEKOR = -1
+    HOLAT_BEKOR_BAJARILGANDAN_KEYIN = -2
+
+    payme_id = models.CharField(max_length=50, unique=True)
+    buyurtma = models.ForeignKey(Buyurtma, on_delete=models.PROTECT, related_name="payme_tranzaksiyalar")
+    summa = models.PositiveBigIntegerField("Summa (tiyin)")
+    holat = models.IntegerField(default=HOLAT_YARATILDI)
+    payme_vaqti = models.BigIntegerField(default=0)
+    yaratilgan_vaqti = models.BigIntegerField(default=0)
+    bajarilgan_vaqti = models.BigIntegerField(default=0)
+    bekor_vaqti = models.BigIntegerField(default=0)
+    sabab = models.IntegerField(null=True, blank=True)
+
+    def __str__(self):
+        return f"Payme {self.payme_id} — #{self.buyurtma_id}"
+
+    class Meta:
+        verbose_name = "Payme tranzaksiyasi"
+        verbose_name_plural = "Payme tranzaksiyalari"

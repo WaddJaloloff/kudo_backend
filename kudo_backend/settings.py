@@ -133,3 +133,29 @@ MEDIA_ROOT = BASE_DIR / "media"
 # https://docs.djangoproject.com/en/4.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+
+# ── Buyurtma boti (@KudoBuyurtmalarBot) ─────────────────────────────
+ORDER_BOT_TOKEN = os.getenv("ORDER_BOT_TOKEN", "")
+ORDER_BOT_USERNAME = os.getenv("ORDER_BOT_USERNAME", "KudoBuyurtmalarBot")
+ORDER_BOT_ADMIN_IDS = [int(x) for x in os.getenv("ORDER_BOT_ADMIN_IDS", "").split(",") if x.strip()]
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
+SITE_URL = os.getenv("SITE_URL", "https://kudo.uz")
+
+# ── Payme (kalit bo'lmasa o'chiq) ───────────────────────────────────
+PAYME_MERCHANT_ID = os.getenv("PAYME_MERCHANT_ID", "")
+PAYME_KEY = os.getenv("PAYME_KEY", "")
+PAYME_TEST = os.getenv("PAYME_TEST", "True") == "True"
+
+# ── Billz (kalit bo'lmasa o'chiq) ───────────────────────────────────
+BILLZ_ENABLED = os.getenv("BILLZ_ENABLED", "False") == "True"
+BILLZ_SECRET_TOKEN = os.getenv("BILLZ_SECRET_TOKEN", "")
+BILLZ_SHOP_ID = os.getenv("BILLZ_SHOP_ID", "")
+BILLZ_API_URL = os.getenv("BILLZ_API_URL", "https://api-admin.billz.ai")
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {"core": {"handlers": ["console"], "level": "INFO"}},
+}

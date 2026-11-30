@@ -5,8 +5,35 @@ from .models import (
     MahsulotRasmi,
     Avtomobil,
     MahsulotKategoriya,
+    MahsulotVarianti,
     Buyurtma,
 )
+
+
+def _abs_url(serializer, field_file):
+    if not field_file:
+        return None
+    request = serializer.context.get("request")
+    return request.build_absolute_uri(field_file.url) if request else field_file.url
+
+
+class MahsulotVariantiSerializer(serializers.ModelSerializer):
+    avtomobil = serializers.CharField(source="avtomobil.nomi")
+    avtomobil_slug = serializers.CharField(source="avtomobil.slug")
+    nomi = serializers.CharField(source="amaldagi_nomi")
+    tavsifi = serializers.SerializerMethodField()
+    narx = serializers.IntegerField(source="amaldagi_narx", allow_null=True)
+    rasm = serializers.SerializerMethodField()
+
+    class Meta:
+        model = MahsulotVarianti
+        fields = ["id", "avtomobil", "avtomobil_slug", "nomi", "tavsifi", "narx", "rasm"]
+
+    def get_tavsifi(self, obj):
+        return obj.tavsifi or obj.mahsulot.tavsifi
+
+    def get_rasm(self, obj):
+        return _abs_url(self, obj.rasm)
 
 
 class MahsulotXususiyatiSerializer(serializers.ModelSerializer):
@@ -33,6 +60,7 @@ class MahsulotSerializer(serializers.ModelSerializer):
 
     asosiy_rasm = serializers.SerializerMethodField()
     kategoriyalar = serializers.SerializerMethodField()  # catalog filter uchun
+    variantlar = MahsulotVariantiSerializer(many=True, read_only=True)
 
     class Meta:
         model = Mahsulot
@@ -40,6 +68,8 @@ class MahsulotSerializer(serializers.ModelSerializer):
             "id",
             "nomi",
             "tavsifi",
+            "narx",
+            "variantlar",
             "mahsulot_kategoriyasi",  # catalog filter
             "avtomobillar",           # modal va kartada eski joyida
             "xususiyatlar",
@@ -75,22 +105,12 @@ class MahsulotKategoriyaSerializer(serializers.ModelSerializer):
         fields = ["id", "nomi", "slug"]
 
 
-class BuyurtmaSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Buyurtma
-        fields = [
-            "id",
-            "ism",
-            "telefon",
-            "izoh",
-            "latitude",
-            "longitude",
-            "manzil",
-            "mahsulotlar",
-            "holat",
-            "yaratilgan_vaqti",
-        ]
-        read_only_fields = ["id", "holat", "yaratilgan_vaqti"]
+class SavatQatoriSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    soni = serializers.IntegerField(min_value=1, max_value=1000)
+    mashina_turi = serializers.CharField(allow_blank=True, required=False, default="")
 
-BuyurtmaCreateSerializer = BuyurtmaSerializer
-BuyurtmaListSerializer = BuyurtmaSerializer
+
+class CheckoutSerializer(serializers.Serializer):
+    mahsulotlar = SavatQatoriSerializer(many=True)
+    izoh = serializers.CharField(allow_blank=True, required=False, default="", max_length=1000)
