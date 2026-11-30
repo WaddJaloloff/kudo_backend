@@ -160,8 +160,41 @@ LOGGING = {
     "loggers": {"core": {"handlers": ["console"], "level": "INFO"}},
 }
 
-# ── Admin ko'rinishi: mahsulot sahifasi tablarsiz, bloklar ketma-ket ──
+# ── Admin ko'rinishi ──────────────────────────────────────────────
 JAZZMIN_SETTINGS = {
+    "site_title": "KUDO admin",
+    "site_header": "KUDO",
+    "site_brand": "KUDO admin",
+    "welcome_sign": "KUDO boshqaruv paneli",
     "changeform_format": "horizontal_tabs",
     "changeform_format_overrides": {"core.mahsulot": "single"},
+    # Menyu bo'limlari (core/admin.py dagi ADMIN_BOLIMLARI) va tartibi
+    "order_with_respect_to": [
+        "savdo", "savdo.buyurtma", "savdo.botmijoz", "savdo.paymetranzaksiya",
+        "katalog", "katalog.mahsulot", "katalog.mahsulotkategoriya", "katalog.avtomobil",
+        "himoya", "himoya.tasdiqlovchiset", "himoya.telegramfoydalanuvchi",
+        "auth",
+    ],
+    "icons": {
+        "savdo": "fas fa-shopping-cart",
+        "savdo.buyurtma": "fas fa-receipt",
+        "savdo.botmijoz": "fab fa-telegram-plane",
+        "savdo.paymetranzaksiya": "fas fa-credit-card",
+        "katalog": "fas fa-boxes",
+        "katalog.mahsulot": "fas fa-box",
+        "katalog.mahsulotkategoriya": "fas fa-tags",
+        "katalog.avtomobil": "fas fa-car",
+        "himoya": "fas fa-shield-alt",
+        "himoya.tasdiqlovchiset": "fas fa-qrcode",
+        "himoya.telegramfoydalanuvchi": "fas fa-user-shield",
+        "auth": "fas fa-users-cog",
+        "auth.user": "fas fa-user",
+        "auth.group": "fas fa-users",
+    },
+}
+# Chap menyu qotirilgan va o'zi alohida scroll bo'ladi; kontent alohida scroll
+JAZZMIN_UI_TWEAKS = {
+    "sidebar_fixed": True,
+    "navbar_fixed": True,
+    "sidebar_nav_child_indent": True,
 }

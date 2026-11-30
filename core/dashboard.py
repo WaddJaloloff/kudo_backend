@@ -1,106 +1,135 @@
-"""Admin bosh sahifasi uchun statistika."""
+"""Admin bosh sahifasi (dashboard) statistikasi."""
 from collections import Counter
 from datetime import timedelta
 
-from django.db.models import Count, Sum
+from django.db.models import Sum
 from django.utils import timezone
 
-from .models import (
-    BotMijoz, Buyurtma, Mahsulot, MahsulotVarianti, TasdiqlovchiKod, TelegramFoydalanuvchi,
-)
+from .models import Buyurtma, TasdiqlovchiKod, TelegramFoydalanuvchi
 from .pricing import som
 
-# Tasdiqlangan (haqiqiy) buyurtmalar: botda tasdiqlanmagan qoralama va bekor qilinganlarsiz
+# Haqiqiy buyurtmalar: botda tasdiqlanmagan qoralama va bekor qilinganlarsiz
 FAOL_HOLATLAR = ["yangi", "qabul_qilindi", "tolandi", "yolda", "yetkazildi"]
 HOLAT_RANGI = {
-    "yangi": "info", "qabul_qilindi": "primary", "tolandi": "success", "yolda": "warning",
-    "yetkazildi": "success", "bekor_qilindi": "danger", "qoralama": "secondary",
+    "qoralama": "#94a3b8", "yangi": "#3b82f6", "qabul_qilindi": "#6366f1", "tolandi": "#10b981",
+    "yolda": "#f59e0b", "yetkazildi": "#22c55e", "bekor_qilindi": "#ef4444",
 }
+QATORLAR = 5  # ro'yxatli bloklar bir xil balandlikda bo'lishi uchun
 
 
-def _kun_boshi(dt):
-    return dt.replace(hour=0, minute=0, second=0, microsecond=0)
+def _foiz_ozgarish(hozir, oldin):
+    if not oldin:
+        return None
+    return round((hozir - oldin) * 100 / oldin)
+
+
+def _toldir(royxat, n=QATORLAR):
+    return list(royxat) + [None] * (n - len(royxat))
+
+
+def _aktiv_foydalanuvchilar(dan, gacha):
+    """Ikkala botdan foydalangan noyob Telegram foydalanuvchilar soni."""
+    ids = set(Buyurtma.objects.filter(yaratilgan_vaqti__gte=dan, yaratilgan_vaqti__lt=gacha,
+                                      telegram_id__isnull=False).values_list("telegram_id", flat=True))
+    ids |= set(TasdiqlovchiKod.objects.filter(tekshirilgan_vaqti__gte=dan, tekshirilgan_vaqti__lt=gacha,
+                                              tekshirgan_user__isnull=False)
+               .values_list("tekshirgan_user__telegram_id", flat=True))
+    return len(ids)
 
 
 def statistika():
     now = timezone.localtime()
-    bugun = _kun_boshi(now)
+    bugun = now.replace(hour=0, minute=0, second=0, microsecond=0)
     oy_boshi = bugun.replace(day=1)
-    hafta_oldin = bugun - timedelta(days=6)
-    oy_oldin = now - timedelta(days=30)
+    otgan_oy_boshi = (oy_boshi - timedelta(days=1)).replace(day=1)
+    otgan_oy_shu_kun = otgan_oy_boshi + (now - oy_boshi)  # o'tgan oyning xuddi shu davri
+    hafta = now - timedelta(days=7)
+    oldingi_hafta = now - timedelta(days=14)
 
     faol = Buyurtma.objects.filter(holat__in=FAOL_HOLATLAR)
-    oy_faol = faol.filter(yaratilgan_vaqti__gte=oy_boshi)
-    oy_tushum = oy_faol.aggregate(s=Sum("jami_summa"))["s"] or 0
-    oy_soni = oy_faol.count()
 
-    holat_soni = dict(Buyurtma.objects.values_list("holat").annotate(n=Count("id")))
+    def tushum(dan, gacha):
+        return faol.filter(yaratilgan_vaqti__gte=dan, yaratilgan_vaqti__lt=gacha).aggregate(
+            s=Sum("jami_summa"))["s"] or 0
+
+    oy_tushum = tushum(oy_boshi, now)
+    otgan_tushum = tushum(otgan_oy_boshi, otgan_oy_shu_kun)
+
+    himoya_jami = TelegramFoydalanuvchi.objects.count()
+    himoya_yangi = TelegramFoydalanuvchi.objects.filter(yaratilgan_vaqti__gte=hafta).count()
+
+    kod_jami = TasdiqlovchiKod.objects.count()
+    kod_tekshirilgan = TasdiqlovchiKod.objects.filter(ishlatilgan=True).count()
+    kod_hafta = TasdiqlovchiKod.objects.filter(ishlatilgan=True, tekshirilgan_vaqti__gte=hafta).count()
+
+    aktiv = _aktiv_foydalanuvchilar(hafta, now)
+    aktiv_oldin = _aktiv_foydalanuvchilar(oldingi_hafta, hafta)
+
+    kpi = [
+        {"nomi": "Shu oy tushum", "qiymat": som(oy_tushum), "ikon": "fas fa-wallet", "rang": "emerald",
+         "ozgarish": _foiz_ozgarish(oy_tushum, otgan_tushum), "izoh": "o'tgan oyning shu davriga nisbatan",
+         "url": "core/buyurtma/"},
+        {"nomi": "Oxirgi 7 kun aktiv foydalanuvchilar", "qiymat": aktiv, "ikon": "fas fa-user-check",
+         "rang": "blue", "ozgarish": _foiz_ozgarish(aktiv, aktiv_oldin), "izoh": "oldingi 7 kunga nisbatan",
+         "url": None},
+        {"nomi": "HimoyaBot foydalanuvchilari", "qiymat": himoya_jami, "ikon": "fas fa-shield-alt",
+         "rang": "violet", "ozgarish": None, "izoh": f"+{himoya_yangi} ta shu hafta",
+         "url": "core/telegramfoydalanuvchi/"},
+        {"nomi": "Tekshirilgan etiketkalar", "qiymat": f"{kod_tekshirilgan:,}".replace(",", " "),
+         "ikon": "fas fa-qrcode", "rang": "amber", "ozgarish": None,
+         "izoh": f"{kod_jami:,} tadan · +{kod_hafta} shu hafta".replace(",", " "),
+         "progress": round(kod_tekshirilgan * 100 / kod_jami, 1) if kod_jami else 0,
+         "url": "core/tasdiqlovchiset/"},
+    ]
+
+    # Oxirgi 14 kun: kunlik buyurtmalar soni va tushum
+    kunlik_son, kunlik_summa = Counter(), Counter()
+    for t, s in faol.filter(yaratilgan_vaqti__gte=bugun - timedelta(days=13)).values_list(
+            "yaratilgan_vaqti", "jami_summa"):
+        kun = timezone.localtime(t).date()
+        kunlik_son[kun] += 1
+        kunlik_summa[kun] += s or 0
+    kunlar = []
+    for i in range(13, -1, -1):
+        kun = (bugun - timedelta(days=i)).date()
+        kunlar.append({"sana": kun.strftime("%d.%m"), "soni": kunlik_son[kun], "summa": som(kunlik_summa[kun]),
+                       "bugun": i == 0})
+    eng_kop = max([k["soni"] for k in kunlar] + [1])
+    for k in kunlar:
+        k["foiz"] = max(3, round(k["soni"] * 100 / eng_kop)) if k["soni"] else 0
+    jami_14 = sum(kunlik_son.values())
+
+    # Holatlar bo'yicha taqsimot
+    holat_soni = Counter(Buyurtma.objects.values_list("holat", flat=True))
+    jami_holat = sum(v for k, v in holat_soni.items() if k != "qoralama") or 1
     holatlar = [
-        {"kod": kod, "nomi": nomi, "soni": holat_soni.get(kod, 0), "rang": HOLAT_RANGI.get(kod, "secondary")}
+        {"kod": kod, "nomi": nomi, "soni": holat_soni.get(kod, 0), "rang": HOLAT_RANGI.get(kod, "#94a3b8"),
+         "foiz": round(holat_soni.get(kod, 0) * 100 / jami_holat) if kod != "qoralama" else None}
         for kod, nomi in Buyurtma.HOLAT_CHOICES
     ]
 
-    # Oxirgi 14 kun: kunlik buyurtmalar soni (ustunli grafik)
-    kunlar = []
-    sanoq = Counter(
-        timezone.localtime(t).date()
-        for t in faol.filter(yaratilgan_vaqti__gte=bugun - timedelta(days=13)).values_list("yaratilgan_vaqti", flat=True)
-    )
-    for i in range(13, -1, -1):
-        kun = (bugun - timedelta(days=i)).date()
-        kunlar.append({"sana": kun.strftime("%d.%m"), "soni": sanoq.get(kun, 0)})
-    eng_kop = max([k["soni"] for k in kunlar] + [1])
-    for k in kunlar:
-        k["foiz"] = round(k["soni"] * 100 / eng_kop)
-
-    # Oxirgi 30 kunda eng ko'p sotilgan mahsulotlar va mashina turlari (buyurtma qatorlari JSON'da)
+    # Oxirgi 30 kun: eng ko'p sotilgan mahsulotlar va mashina turlari
     mahsulot_soni, mashina_soni = Counter(), Counter()
-    for qatorlar in faol.filter(yaratilgan_vaqti__gte=oy_oldin).values_list("mahsulotlar", flat=True):
+    for qatorlar in faol.filter(yaratilgan_vaqti__gte=now - timedelta(days=30)).values_list("mahsulotlar", flat=True):
         for q in qatorlar or []:
             mahsulot_soni[q.get("nomi") or "—"] += int(q.get("soni") or 0)
             if q.get("mashina_turi"):
                 mashina_soni[q["mashina_turi"]] += int(q.get("soni") or 0)
 
-    # Botga o'tib, tasdiqlamay qolgan savatlar (oxirgi 30 kun)
-    qoralama_30 = Buyurtma.objects.filter(holat="qoralama", yaratilgan_vaqti__gte=oy_oldin).count()
-    tasdiq_30 = faol.filter(yaratilgan_vaqti__gte=oy_oldin).count()
-    jami_30 = qoralama_30 + tasdiq_30
-
-    kodlar = TasdiqlovchiKod.objects.aggregate(jami=Count("id"))["jami"] or 0
-    tekshirilgan = TasdiqlovchiKod.objects.filter(ishlatilgan=True).count()
+    holat_nomi = dict(Buyurtma.HOLAT_CHOICES)
+    oxirgilar = [
+        {"id": b.id, "kim": b.ism or b.telegram_username or b.telefon or "—", "summa": som(b.jami_summa),
+         "holat": holat_nomi.get(b.holat, b.holat), "rang": HOLAT_RANGI.get(b.holat, "#94a3b8"),
+         "vaqt": timezone.localtime(b.yaratilgan_vaqti).strftime("%d.%m %H:%M")}
+        for b in Buyurtma.objects.exclude(holat="qoralama").order_by("-yaratilgan_vaqti")[:QATORLAR]
+    ]
 
     return {
-        "kartalar": [
-            {"nomi": "Bugungi buyurtmalar", "qiymat": faol.filter(yaratilgan_vaqti__gte=bugun).count(),
-             "ikon": "fas fa-shopping-bag", "rang": "info", "url": "core/buyurtma/"},
-            {"nomi": "Kutilayotgan (yangi)", "qiymat": holat_soni.get("yangi", 0),
-             "ikon": "fas fa-bell", "rang": "warning", "url": "core/buyurtma/?holat__exact=yangi"},
-            {"nomi": "Shu oy buyurtmalar", "qiymat": oy_soni,
-             "ikon": "fas fa-calendar-alt", "rang": "primary", "url": "core/buyurtma/"},
-            {"nomi": "Shu oy tushum", "qiymat": som(oy_tushum),
-             "ikon": "fas fa-coins", "rang": "success", "url": "core/buyurtma/"},
-            {"nomi": "O'rtacha chek (shu oy)", "qiymat": som(oy_tushum // oy_soni) if oy_soni else "—",
-             "ikon": "fas fa-receipt", "rang": "secondary", "url": None},
-            {"nomi": "Oxirgi 7 kun", "qiymat": faol.filter(yaratilgan_vaqti__gte=hafta_oldin).count(),
-             "ikon": "fas fa-chart-line", "rang": "info", "url": None},
-            {"nomi": "BuyurtmaBot foydalanuvchilari", "qiymat": BotMijoz.objects.filter(faol=True).count(),
-             "ikon": "fab fa-telegram-plane", "rang": "primary", "url": "core/botmijoz/"},
-            {"nomi": "HimoyaBot foydalanuvchilari", "qiymat": TelegramFoydalanuvchi.objects.count(),
-             "ikon": "fas fa-shield-alt", "rang": "secondary", "url": "core/telegramfoydalanuvchi/"},
-            {"nomi": "Tekshirilgan etiketkalar", "qiymat": f"{tekshirilgan} / {kodlar}",
-             "ikon": "fas fa-check-double", "rang": "success", "url": "core/tasdiqlovchiset/"},
-            {"nomi": "Mahsulotlar", "qiymat": Mahsulot.objects.count(),
-             "ikon": "fas fa-box", "rang": "primary", "url": "core/mahsulot/"},
-            {"nomi": "Narxi kiritilmagan mahsulotlar", "qiymat": Mahsulot.objects.filter(narx__isnull=True).count(),
-             "ikon": "fas fa-exclamation-triangle", "rang": "danger", "url": "core/mahsulot/?narx__isnull=True"},
-            {"nomi": "Boshqa mashina turlari", "qiymat": MahsulotVarianti.objects.count(),
-             "ikon": "fas fa-car", "rang": "info", "url": None},
-        ],
-        "holatlar": holatlar,
+        "kpi": kpi,
         "kunlar": kunlar,
-        "top_mahsulotlar": mahsulot_soni.most_common(5),
-        "top_mashinalar": mashina_soni.most_common(5),
-        "konversiya": round(tasdiq_30 * 100 / jami_30) if jami_30 else None,
-        "qoralama_30": qoralama_30,
-        "tasdiq_30": tasdiq_30,
+        "jami_14": jami_14,
+        "holatlar": holatlar,
+        "oxirgilar": _toldir(oxirgilar),
+        "top_mahsulotlar": _toldir(mahsulot_soni.most_common(QATORLAR)),
+        "top_mashinalar": _toldir(mashina_soni.most_common(QATORLAR)),
     }

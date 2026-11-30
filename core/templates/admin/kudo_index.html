@@ -1,38 +1,84 @@
 {% extends "admin/index.html" %}
 {% block content %}
-{% if stat %}
 <style>
-  .kudo-stat .small-box .inner h3 { font-size: 1.7rem; white-space: nowrap; }
-  .kudo-stat .small-box .inner p { font-size: .9rem; margin: 0; }
-  .kudo-bars { display: flex; align-items: flex-end; gap: 6px; height: 160px; padding-top: 18px; }
-  .kudo-bars .bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
-  .kudo-bars .bar span.v { font-size: 11px; color: #555; }
-  .kudo-bars .bar div { width: 100%; background: #e30613; border-radius: 4px 4px 0 0; min-height: 2px; }
-  .kudo-bars .bar span.d { font-size: 10px; color: #888; margin-top: 4px; }
+  .kd { --r: 16px; flex: 0 0 100%; max-width: 100%; width: 100%; padding: 0 7.5px; }
+  .kd .kd-card { background:#fff; border-radius:var(--r); box-shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);
+                 border:1px solid #eef0f4; height:100%; display:flex; flex-direction:column; }
+  .kd .kd-head { padding:16px 20px 0; display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+  .kd .kd-head h3 { font-size:15px; font-weight:700; color:#0f172a; margin:0; }
+  .kd .kd-head span { font-size:12px; color:#64748b; }
+  .kd .kd-body { padding:16px 20px 20px; flex:1; }
+  .kd .row > [class*=col-] { margin-bottom:20px; }
+  /* KPI */
+  .kd .kpi { padding:20px; position:relative; overflow:hidden; color:inherit; text-decoration:none !important; transition:transform .15s, box-shadow .15s; }
+  .kd a.kpi:hover { transform:translateY(-2px); box-shadow:0 8px 24px rgba(16,24,40,.10); }
+  .kd .kpi .ic { width:44px; height:44px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:18px; color:#fff; }
+  .kd .kpi .lbl { font-size:13px; color:#64748b; margin:14px 0 4px; font-weight:600; }
+  .kd .kpi .val { font-size:26px; font-weight:800; color:#0f172a; line-height:1.15; white-space:nowrap; }
+  .kd .kpi .meta { margin-top:8px; font-size:12px; color:#64748b; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .kd .pill { font-weight:700; border-radius:999px; padding:2px 8px; font-size:11px; }
+  .kd .pill.up { background:#dcfce7; color:#15803d; } .kd .pill.down { background:#fee2e2; color:#b91c1c; } .kd .pill.flat { background:#f1f5f9; color:#475569; }
+  .kd .prog { height:6px; background:#f1f5f9; border-radius:99px; margin-top:10px; overflow:hidden; }
+  .kd .prog div { height:100%; border-radius:99px; background:#f59e0b; }
+  .kd .emerald .ic { background:linear-gradient(135deg,#10b981,#059669); } .kd .blue .ic { background:linear-gradient(135deg,#3b82f6,#2563eb); }
+  .kd .violet .ic { background:linear-gradient(135deg,#8b5cf6,#6d28d9); } .kd .amber .ic { background:linear-gradient(135deg,#f59e0b,#d97706); }
+  .kd .kpi::after { content:""; position:absolute; right:-30px; top:-30px; width:110px; height:110px; border-radius:50%; opacity:.07; background:currentColor; }
+  .kd .emerald::after { color:#10b981; } .kd .blue::after { color:#3b82f6; } .kd .violet::after { color:#8b5cf6; } .kd .amber::after { color:#f59e0b; }
+  /* Chart */
+  .kd .bars { display:flex; align-items:flex-end; gap:8px; height:296px; }
+  .kd .bar { flex:1; height:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; position:relative; }
+  .kd .bar .bc { width:100%; max-width:34px; border-radius:8px 8px 4px 4px; background:linear-gradient(180deg,#f87171,#e30613); transition:opacity .15s; }
+  .kd .bar.today .bc { background:linear-gradient(180deg,#60a5fa,#2563eb); }
+  .kd .bar .n { font-size:11px; font-weight:700; color:#334155; margin-bottom:4px; }
+  .kd .bar .d { font-size:10px; color:#94a3b8; margin-top:6px; }
+  .kd .bar:hover .bc { opacity:.8; }
+  .kd .bar .tip { display:none; position:absolute; bottom:calc(100% - 10px); background:#0f172a; color:#fff; font-size:11px; padding:4px 8px; border-radius:6px; white-space:nowrap; z-index:2; }
+  .kd .bar:hover .tip { display:block; }
+  /* Lists */
+  .kd .li { display:flex; align-items:center; gap:10px; height:46px; border-bottom:1px solid #f1f5f9; font-size:14px; }
+  .kd .li:last-child { border-bottom:0; }
+  .kd .li .dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+  .kd .li .name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#0f172a; }
+  .kd .li a.name:hover { color:#e30613; }
+  .kd .li .num { font-weight:700; color:#0f172a; white-space:nowrap; }
+  .kd .li .sub { font-size:12px; color:#94a3b8; white-space:nowrap; }
+  .kd .li .rank { width:24px; height:24px; border-radius:8px; background:#f1f5f9; color:#475569; font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+  .kd .li .badge-h { font-size:11px; font-weight:700; padding:3px 8px; border-radius:999px; color:#fff; white-space:nowrap; }
+  .kd .li.empty .name { color:#cbd5e1; }
 </style>
-<div class="kudo-stat">
+
+<div class="kd">
   <div class="row">
-    {% for k in stat.kartalar %}
-    <div class="col-xl-3 col-lg-4 col-md-6 col-12">
-      <div class="small-box bg-{{ k.rang }}">
-        <div class="inner"><h3>{{ k.qiymat }}</h3><p>{{ k.nomi }}</p></div>
-        <div class="icon"><i class="{{ k.ikon }}"></i></div>
-        {% if k.url %}<a href="{% url 'admin:index' %}{{ k.url }}" class="small-box-footer">Ko'rish <i class="fas fa-arrow-circle-right"></i></a>
-        {% else %}<span class="small-box-footer">&nbsp;</span>{% endif %}
-      </div>
+    {% for k in stat.kpi %}
+    <div class="col-xl-3 col-md-6 col-12">
+      {% if k.url %}<a href="{% url 'admin:index' %}{{ k.url }}" class="kd-card kpi {{ k.rang }}">{% else %}<div class="kd-card kpi {{ k.rang }}">{% endif %}
+        <div class="ic"><i class="{{ k.ikon }}"></i></div>
+        <div class="lbl">{{ k.nomi }}</div>
+        <div class="val">{{ k.qiymat }}</div>
+        {% if k.progress is not None %}<div class="prog"><div style="width: {{ k.progress|stringformat:'s' }}%"></div></div>{% endif %}
+        <div class="meta">
+          {% if k.ozgarish is not None %}
+            <span class="pill {% if k.ozgarish > 0 %}up{% elif k.ozgarish < 0 %}down{% else %}flat{% endif %}">{% if k.ozgarish > 0 %}▲ +{% elif k.ozgarish < 0 %}▼ {% endif %}{{ k.ozgarish }}%</span>
+          {% endif %}
+          <span>{% if k.progress is not None %}{{ k.progress }}% · {% endif %}{{ k.izoh }}</span>
+        </div>
+      {% if k.url %}</a>{% else %}</div>{% endif %}
     </div>
     {% endfor %}
   </div>
 
   <div class="row">
     <div class="col-lg-8 col-12">
-      <div class="card">
-        <div class="card-header"><h3 class="card-title">Oxirgi 14 kun — buyurtmalar</h3></div>
-        <div class="card-body">
-          <div class="kudo-bars">
+      <div class="kd-card">
+        <div class="kd-head"><h3>Buyurtmalar — oxirgi 14 kun</h3><span>jami {{ stat.jami_14 }} ta</span></div>
+        <div class="kd-body">
+          <div class="bars">
             {% for k in stat.kunlar %}
-            <div class="bar" title="{{ k.sana }}: {{ k.soni }} ta">
-              <span class="v">{{ k.soni }}</span><div style="height: {{ k.foiz }}%"></div><span class="d">{{ k.sana }}</span>
+            <div class="bar{% if k.bugun %} today{% endif %}">
+              <span class="tip">{{ k.sana }}: {{ k.soni }} ta · {{ k.summa }}</span>
+              <span class="n">{% if k.soni %}{{ k.soni }}{% endif %}</span>
+              <div class="bc" style="height: {{ k.foiz }}%"></div>
+              <span class="d">{{ k.sana }}</span>
             </div>
             {% endfor %}
           </div>
@@ -40,53 +86,68 @@
       </div>
     </div>
     <div class="col-lg-4 col-12">
-      <div class="card">
-        <div class="card-header"><h3 class="card-title">Buyurtmalar holati</h3></div>
-        <div class="card-body p-0">
-          <table class="table table-sm mb-0">
-            {% for h in stat.holatlar %}
-            <tr>
-              <td><a href="{% url 'admin:core_buyurtma_changelist' %}?holat__exact={{ h.kod }}">{{ h.nomi }}</a></td>
-              <td class="text-right"><span class="badge badge-{{ h.rang }}">{{ h.soni }}</span></td>
-            </tr>
-            {% endfor %}
-          </table>
+      <div class="kd-card">
+        <div class="kd-head"><h3>Buyurtmalar holati</h3><span>barcha vaqt</span></div>
+        <div class="kd-body pt-2 pb-2">
+          {% for h in stat.holatlar %}
+          <div class="li">
+            <span class="dot" style="background: {{ h.rang }}"></span>
+            <a class="name" href="{% url 'admin:core_buyurtma_changelist' %}?holat__exact={{ h.kod }}">{{ h.nomi }}</a>
+            {% if h.foiz is not None %}<span class="sub">{{ h.foiz }}%</span>{% endif %}
+            <span class="num">{{ h.soni }}</span>
+          </div>
+          {% endfor %}
         </div>
-        {% if stat.konversiya is not None %}
-        <div class="card-footer small">
-          Botda tasdiqlanish (30 kun): <b>{{ stat.konversiya }}%</b>
-          — {{ stat.tasdiq_30 }} tasdiqlandi, {{ stat.qoralama_30 }} tasdiqlanmay qoldi
-        </div>
-        {% endif %}
       </div>
     </div>
   </div>
 
   <div class="row">
-    <div class="col-md-6 col-12">
-      <div class="card">
-        <div class="card-header"><h3 class="card-title">Eng ko'p sotilgan mahsulotlar (30 kun)</h3></div>
-        <div class="card-body p-0">
-          <table class="table table-sm mb-0">
-            {% for nomi, soni in stat.top_mahsulotlar %}<tr><td>{{ nomi }}</td><td class="text-right"><b>{{ soni }}</b> ta</td></tr>
-            {% empty %}<tr><td class="text-muted">Hozircha ma'lumot yo'q</td></tr>{% endfor %}
-          </table>
+    <div class="col-xl-6 col-12">
+      <div class="kd-card">
+        <div class="kd-head"><h3>So'nggi buyurtmalar</h3><a href="{% url 'admin:core_buyurtma_changelist' %}" style="font-size:12px">Barchasi →</a></div>
+        <div class="kd-body pt-2 pb-2">
+          {% for b in stat.oxirgilar %}
+          {% if b %}
+          <div class="li">
+            <a class="name" href="{% url 'admin:core_buyurtma_change' b.id %}"><b>#{{ b.id }}</b> · {{ b.kim }}</a>
+            <span class="sub">{{ b.vaqt }}</span>
+            <span class="num">{{ b.summa }}</span>
+            <span class="badge-h" style="background: {{ b.rang }}">{{ b.holat }}</span>
+          </div>
+          {% else %}<div class="li empty"><span class="name">—</span></div>{% endif %}
+          {% endfor %}
         </div>
       </div>
     </div>
-    <div class="col-md-6 col-12">
-      <div class="card">
-        <div class="card-header"><h3 class="card-title">Eng ko'p so'ralgan mashina turlari (30 kun)</h3></div>
-        <div class="card-body p-0">
-          <table class="table table-sm mb-0">
-            {% for nomi, soni in stat.top_mashinalar %}<tr><td>{{ nomi }}</td><td class="text-right"><b>{{ soni }}</b> ta</td></tr>
-            {% empty %}<tr><td class="text-muted">Hozircha ma'lumot yo'q</td></tr>{% endfor %}
-          </table>
+    <div class="col-xl-3 col-md-6 col-12">
+      <div class="kd-card">
+        <div class="kd-head"><h3>Top mahsulotlar</h3><span>30 kun</span></div>
+        <div class="kd-body pt-2 pb-2">
+          {% for r in stat.top_mahsulotlar %}
+          <div class="li{% if not r %} empty{% endif %}">
+            <span class="rank">{{ forloop.counter }}</span>
+            <span class="name" title="{% if r %}{{ r.0 }}{% endif %}">{% if r %}{{ r.0 }}{% else %}—{% endif %}</span>
+            {% if r %}<span class="num">{{ r.1 }} ta</span>{% endif %}
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    <div class="col-xl-3 col-md-6 col-12">
+      <div class="kd-card">
+        <div class="kd-head"><h3>Top mashina turlari</h3><span>30 kun</span></div>
+        <div class="kd-body pt-2 pb-2">
+          {% for r in stat.top_mashinalar %}
+          <div class="li{% if not r %} empty{% endif %}">
+            <span class="rank">{{ forloop.counter }}</span>
+            <span class="name">{% if r %}{{ r.0 }}{% else %}—{% endif %}</span>
+            {% if r %}<span class="num">{{ r.1 }} ta</span>{% endif %}
+          </div>
+          {% endfor %}
         </div>
       </div>
     </div>
   </div>
 </div>
-{% endif %}
-{{ block.super }}
 {% endblock %}

@@ -204,6 +204,9 @@ class BotMijoz(models.Model):
     ism = models.CharField("Ism", max_length=200, blank=True, default="")
     telefon = models.CharField("Telefon", max_length=20, blank=True, default="")
     faol = models.BooleanField("Faol", default=True, help_text="Botni bloklagan bo'lsa — o'chadi")
+    oxirgi_manzil = models.TextField("Oxirgi manzil", blank=True, default="")
+    oxirgi_lat = models.FloatField("Oxirgi latitude", null=True, blank=True)
+    oxirgi_lon = models.FloatField("Oxirgi longitude", null=True, blank=True)
     yaratilgan_vaqti = models.DateTimeField("Yaratilgan vaqti", auto_now_add=True)
 
     def __str__(self):

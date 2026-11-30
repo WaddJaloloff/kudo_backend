@@ -262,3 +262,34 @@ def _kudo_index(request, extra_context=None):
 
 admin.site.index = _kudo_index
 admin.site.index_template = "admin/kudo_index.html"
+
+
+# 🗂 Chap menyuni bo'limlarga ajratish (bitta "Core" o'rniga)
+ADMIN_BOLIMLARI = [
+    ("savdo", "Savdo", ["Buyurtma", "BotMijoz", "PaymeTranzaksiya"]),
+    ("katalog", "Katalog", ["Mahsulot", "MahsulotKategoriya", "Avtomobil"]),
+    ("himoya", "Himoya (etiketkalar)", ["TasdiqlovchiSet", "TelegramFoydalanuvchi"]),
+]
+_asl_get_app_list = admin.site.get_app_list
+
+
+def _bolimli_app_list(request, app_label=None):
+    apps = _asl_get_app_list(request, app_label)
+    if app_label:
+        return apps
+    natija = []
+    for app in apps:
+        if app["app_label"] != "core":
+            natija.append(app)
+            continue
+        modellar = {m["object_name"]: m for m in app["models"]}
+        for label, nomi, nomlar in ADMIN_BOLIMLARI:
+            bolim = [modellar.pop(n) for n in nomlar if n in modellar]
+            if bolim:
+                natija.append({**app, "name": nomi, "app_label": label, "models": bolim})
+        if modellar:
+            natija.append({**app, "name": "Boshqa", "models": list(modellar.values())})
+    return natija
+
+
+admin.site.get_app_list = _bolimli_app_list

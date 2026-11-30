@@ -6,6 +6,7 @@ Holat o'zgarishlari va rassilka ham shu bot orqali yuboriladi.
 
 Ishga tushirish: python bot/order_bot.py   (systemd: kudo_order_bot)
 """
+import html
 import logging
 import os
 import sys
@@ -75,14 +76,36 @@ def telefon_sora(chat_id, mijoz):
     bot.send_message(chat_id, "📞 Telefon raqamingizni yuboring — pastdagi tugmani bosing.", reply_markup=kb)
 
 
-def manzil_sora(chat_id):
+OLDINGI_MANZIL = "🏠 Oldingi manzil"
+
+
+def manzil_sora(chat_id, mijoz=None):
     kb = types.ReplyKeyboardMarkup(resize_keyboard=True, one_time_keyboard=True)
-    kb.add(types.KeyboardButton("📍 Lokatsiyamni yuborish", request_location=True))
-    bot.send_message(
-        chat_id,
-        "📍 Yetkazib berish manzili: lokatsiyani tugma orqali yuboring yoki manzilni yozib qoldiring.",
-        reply_markup=kb,
+    kb.add(types.KeyboardButton("📍 Hozirgi joylashuvimni yuborish", request_location=True))
+    oldingi = ""
+    if mijoz and (mijoz.oxirgi_lat is not None or mijoz.oxirgi_manzil):
+        oldingi = mijoz.oxirgi_manzil or "xaritadagi nuqta"
+        kb.add(types.KeyboardButton(OLDINGI_MANZIL))
+    matn = (
+        "📍 <b>Yetkazib berish manzili</b>\n\n"
+        "• Hozir turgan joyingiz — pastdagi <b>📍 tugmani</b> bosing\n"
+        "• Boshqa joy — <b>📎 → Joylashuv</b> ni ochib, xaritada nuqtani belgilang yoki manzilni qidiring\n"
+        "• Yoki manzilni <b>matn bilan</b> yozing (ko'cha, uy, mo'ljal)"
     )
+    if oldingi:
+        matn += f"\n• <b>{OLDINGI_MANZIL}</b>: {html.escape(oldingi[:120])}"
+    bot.send_message(chat_id, matn, reply_markup=kb)
+
+
+def _manzil_saqla(message, b, lat=None, lon=None, manzil=""):
+    if lat is not None:
+        b.latitude, b.longitude = lat, lon
+    b.manzil = (manzil or "")[:500]
+    b.bot_qadam = "tasdiq"
+    b.save(update_fields=["latitude", "longitude", "manzil", "bot_qadam"])
+    BotMijoz.objects.filter(telegram_id=message.from_user.id).update(
+        oxirgi_manzil=b.manzil, oxirgi_lat=b.latitude, oxirgi_lon=b.longitude)
+    tasdiq_sora(message.chat.id, b)
 
 
 def tasdiq_sora(chat_id, b):
@@ -146,7 +169,7 @@ def _telefon_qabul(message, telefon, ism=""):
     b.ism = ism or mijoz.ism
     b.bot_qadam = "manzil"
     b.save(update_fields=["telefon", "ism", "bot_qadam"])
-    manzil_sora(message.chat.id)
+    manzil_sora(message.chat.id, mijoz)
     return True
 
 
@@ -162,18 +185,19 @@ def contact(message):
         bot.send_message(message.chat.id, f"Faol buyurtma yo'q. Saytdan buyurtma bering: {SITE}")
 
 
-# ── Lokatsiya ──────────────────────────────────────────────────────
-@bot.message_handler(content_types=["location"], func=private)
+# ── Lokatsiya: hozirgi joy (tugma) yoki xaritadan tanlangan nuqta / joy (venue) ──
+@bot.message_handler(content_types=["location", "venue"], func=private)
 def location(message):
     close_old_connections()
     b = joriy_qoralama(message.chat.id, "manzil")
     if not b:
         return
-    b.latitude = message.location.latitude
-    b.longitude = message.location.longitude
-    b.bot_qadam = "tasdiq"
-    b.save(update_fields=["latitude", "longitude", "bot_qadam"])
-    tasdiq_sora(message.chat.id, b)
+    if message.content_type == "venue":
+        v = message.venue
+        manzil = ", ".join(filter(None, [v.title, v.address]))
+        _manzil_saqla(message, b, v.location.latitude, v.location.longitude, manzil)
+    else:
+        _manzil_saqla(message, b, message.location.latitude, message.location.longitude)
 
 
 # ── Matn (saqlangan raqam yoki yozma manzil) ───────────────────────
@@ -192,13 +216,15 @@ def text(message):
         else:
             telefon_sora(message.chat.id, mijoz or mijoz_saqla(message.from_user))
     elif b.bot_qadam == "manzil":
-        if len(message.text.strip()) < 5:
-            manzil_sora(message.chat.id)
+        mijoz = BotMijoz.objects.filter(telegram_id=message.from_user.id).first()
+        if message.text.strip() == OLDINGI_MANZIL and mijoz and (mijoz.oxirgi_lat is not None or mijoz.oxirgi_manzil):
+            _manzil_saqla(message, b, mijoz.oxirgi_lat, mijoz.oxirgi_lon, mijoz.oxirgi_manzil)
             return
-        b.manzil = message.text.strip()[:500]
-        b.bot_qadam = "tasdiq"
-        b.save(update_fields=["manzil", "bot_qadam"])
-        tasdiq_sora(message.chat.id, b)
+        if len(message.text.strip()) < 5:
+            manzil_sora(message.chat.id, mijoz)
+            return
+        b.latitude = b.longitude = None
+        _manzil_saqla(message, b, manzil=message.text.strip())
     elif b.bot_qadam == "tasdiq":
         tasdiq_sora(message.chat.id, b)
 

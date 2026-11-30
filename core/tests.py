@@ -210,3 +210,24 @@ class AdminImageUploadTests(TestCase):
         self.assertEqual(v.rasmlar.count(), 2)
         self.assertTrue(m.rasmlar.get(pk=ikkinchi.pk).asosiy)
         self.assertEqual(m.rasmlar.filter(asosiy=True).count(), 1)
+
+
+class AdminPagesTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth.models import User
+        self.client.force_login(User.objects.create_superuser("a", "a@a.uz", "p12345678"))
+        Buyurtma.objects.create(ism="X", holat="yangi", jami_summa=100000,
+                                mahsulotlar=[{"nomi": "Moy", "soni": 2, "mashina_turi": "Damas"}])
+
+    def test_dashboard_and_grouped_menu(self):
+        res = self.client.get("/admin/")
+        self.assertEqual(res.status_code, 200)
+        html = res.content.decode()
+        for matn in ("Shu oy tushum", "Oxirgi 7 kun aktiv foydalanuvchilar", "HimoyaBot foydalanuvchilari",
+                     "Tekshirilgan etiketkalar", "Savdo", "Katalog", "Himoya (etiketkalar)"):
+            self.assertIn(matn, html)
+
+    def test_order_status_buttons(self):
+        res = self.client.get("/admin/core/buyurtma/?holat__exact=yangi")
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("Botda tasdiqlanmagan", res.content.decode())
