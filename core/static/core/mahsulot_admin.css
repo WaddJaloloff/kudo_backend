@@ -1,0 +1,14 @@
+/* Rasmlar ro'yxatini gorizontal ko'rsatish (muqova tanlash va o'chirish) */
+.field-asosiy_rasm ul, .field-ochiriladigan_rasmlar ul,
+.field-asosiy_rasm div[id^="id_"], .field-ochiriladigan_rasmlar div[id^="id_"] {
+  display: flex; flex-wrap: wrap; gap: 12px; list-style: none; padding: 0; margin: 0;
+}
+.field-asosiy_rasm label, .field-ochiriladigan_rasmlar label {
+  display: inline-flex; align-items: center; gap: 6px; font-weight: normal; cursor: pointer;
+}
+/* «Boshqa mashina turi qo'shish» tugmasini ko'zga tashlanadigan qilish */
+#variantlar-group .add-row a {
+  display: inline-block; padding: 10px 18px; border-radius: 8px;
+  background: #28a745; color: #fff !important; font-weight: 700; font-size: 15px;
+}
+#variantlar-group .add-row a:hover { background: #218838; }

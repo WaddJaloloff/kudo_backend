@@ -17,6 +17,7 @@ from .models import (
     BotMijoz,
     PaymeTranzaksiya,
 )
+from .forms import MahsulotAdminForm, MahsulotVariantiForm
 from .pricing import som
 import random
 
@@ -37,84 +38,95 @@ class MahsulotKategoriyaAdmin(admin.ModelAdmin):
     search_fields = ('nomi',)
 
 
-# 🔧 Xususiyat inline
+# 🔧 Xususiyat inline (alohida blok — o'zgarmaydi)
 class MahsulotXususiyatiInline(admin.TabularInline):
     model = MahsulotXususiyati
     extra = 1
+    verbose_name = "xususiyat"
+    verbose_name_plural = "Mahsulot xususiyatlari"
 
 
-# 🖼 Rasm inline
-class MahsulotRasmiInline(admin.TabularInline):
-    model = MahsulotRasmi
-    extra = 1
-
-
-# 🚗 Mashina turi varianti inline
+# 🚗 Boshqa mashina turi (variant) — har biri o'z nomi, tavsifi, narxi va bir nechta rasmi bilan
 class MahsulotVariantiInline(admin.StackedInline):
     model = MahsulotVarianti
+    form = MahsulotVariantiForm
     extra = 0
-    fields = (("avtomobil", "narx"), "nomi", "tavsifi", ("rasm", "rasm_preview"))
-    readonly_fields = ("rasm_preview",)
     autocomplete_fields = ("avtomobil",)
-    verbose_name = "Mashina turi varianti (rasm, nom, tavsif, narx)"
-
-    def rasm_preview(self, obj):
-        if obj and obj.rasm:
-            return format_html('<img src="{}" width="90" style="border-radius:6px;" />', obj.rasm.url)
-        return "—"
-    rasm_preview.short_description = "Ko'rinishi"
+    fields = ("avtomobil", "narx", "nomi", "tavsifi", "yangi_rasmlar", "ochiriladigan_rasmlar")
+    # Django tugmasi: «Boshqa <verbose_name> qo'shish» -> «Boshqa mashina turi qo'shish»
+    verbose_name = "mashina turi"
+    verbose_name_plural = "Boshqa mashina turlari (har biri o'z rasmi, nomi, tavsifi va narxi bilan)"
 
 
 # 📦 Mahsulot admin
 @admin.register(Mahsulot)
 class MahsulotAdmin(admin.ModelAdmin):
-    def add_view(self, request, form_url='', extra_context=None):
-        extra_context = extra_context or {}
-        extra_context['title'] = "Yangi mahsulot"
-        return super().add_view(request, form_url, extra_context)
-    
-    list_display = (
-        'id',
-        'nomi',
-        'mahsulot_kategoriyasi',
-        'get_avtomobillar',
-        'narx',
-        'yaratilgan_vaqti',
-        'rasm_preview'
-    )
-
+    form = MahsulotAdminForm
+    list_display = ('id', 'rasm_preview', 'nomi', 'mahsulot_kategoriyasi', 'get_avtomobillar', 'narx', 'yaratilgan_vaqti')
+    list_display_links = ('id', 'rasm_preview', 'nomi')
     search_fields = ('nomi', 'tavsifi')
     list_filter = ('mahsulot_kategoriyasi', 'avtomobillar')
+    autocomplete_fields = ('avtomobillar',)
+    inlines = [MahsulotVariantiInline, MahsulotXususiyatiInline]
 
-    inlines = [
-        MahsulotRasmiInline,
-        MahsulotVariantiInline,
-        MahsulotXususiyatiInline
-    ]
+    class Media:
+        css = {"all": ("core/mahsulot_admin.css",)}
 
     fieldsets = (
-        ("Asosiy ma'lumotlar", {
+        ("Asosiy mahsulot", {
             'fields': (
                 'nomi',
                 'mahsulot_kategoriyasi',
                 'avtomobillar',
                 'narx',
-                'tavsifi'
-            )
+                'tavsifi',
+                'yangi_rasmlar',
+                'asosiy_rasm',
+                'ochiriladigan_rasmlar',
+            ),
         }),
     )
 
+    def add_view(self, request, form_url='', extra_context=None):
+        extra_context = extra_context or {}
+        extra_context['title'] = "Yangi mahsulot"
+        return super().add_view(request, form_url, extra_context)
+
+    def get_fieldsets(self, request, obj=None):
+        # Yangi mahsulotda hali rasm yo'q — tanlov maydonlarini yashiramiz
+        if obj is None:
+            return (("Asosiy mahsulot", {'fields': (
+                'nomi', 'mahsulot_kategoriyasi', 'avtomobillar', 'narx', 'tavsifi', 'yangi_rasmlar')}),)
+        return super().get_fieldsets(request, obj)
+
+    def get_queryset(self, request):
+        return (super().get_queryset(request)
+                .select_related('mahsulot_kategoriyasi')
+                .prefetch_related('avtomobillar', 'rasmlar', 'variantlar__avtomobil'))
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        form.rasmlarni_saqla(form.instance)
+
+    def save_formset(self, request, form, formset, change):
+        super().save_formset(request, form, formset, change)
+        if formset.model is MahsulotVarianti:
+            for f in formset.forms:
+                if f.instance.pk and f.cleaned_data and not f.cleaned_data.get('DELETE'):
+                    f.rasmlarni_saqla(f.instance)
+
     def get_avtomobillar(self, obj):
-        return ", ".join(a.nomi for a in obj.avtomobillar.all())
-    get_avtomobillar.short_description = "Avtomobillar"
+        nomlar = [a.nomi for a in obj.avtomobillar.all()]
+        nomlar += [f"{v.avtomobil.nomi}*" for v in obj.variantlar.all()]
+        return ", ".join(nomlar) or "—"
+    get_avtomobillar.short_description = "Mashina turlari (* — alohida variant)"
 
     def rasm_preview(self, obj):
-        rasm = obj.rasmlar.filter(asosiy=True).first() or obj.rasmlar.first()
+        rasmlar = list(obj.rasmlar.all())
+        rasm = next((r for r in rasmlar if r.asosiy), rasmlar[0] if rasmlar else None)
         if rasm:
-            return format_html(
-                '<img src="{}" width="70" style="border-radius:6px;" />',
-                rasm.rasm.url
-            )
+            return format_html('<img src="{}" width="56" height="56" style="object-fit:contain;border-radius:6px;" />',
+                               rasm.rasm.url)
         return "—"
     rasm_preview.short_description = "Rasm"
 

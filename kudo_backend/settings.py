@@ -159,3 +159,9 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "loggers": {"core": {"handlers": ["console"], "level": "INFO"}},
 }
+
+# ── Admin ko'rinishi: mahsulot sahifasi tablarsiz, bloklar ketma-ket ──
+JAZZMIN_SETTINGS = {
+    "changeform_format": "horizontal_tabs",
+    "changeform_format_overrides": {"core.mahsulot": "single"},
+}

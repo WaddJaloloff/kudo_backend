@@ -42,8 +42,10 @@ class Mahsulot(models.Model):
     avtomobillar = models.ManyToManyField(
         Avtomobil,
         related_name="mahsulotlar",
-        verbose_name="Avtomobillar ",
-        blank=True
+        verbose_name="Mashina turi (asosiy mahsulot)",
+        blank=True,
+        help_text="Asosiy mahsulot ma'lumoti (nom, rasm, narx) shu mashinalar uchun ko'rsatiladi. "
+                  "Boshqa mashina uchun farqli nom/rasm/narx bo'lsa — pastdagi «Boshqa mashina turi» orqali qo'shing.",
     )
 
     nomi = models.CharField("Nomi", max_length=200)
@@ -160,7 +162,6 @@ class MahsulotVarianti(models.Model):
     nomi = models.CharField("Nomi", max_length=200, blank=True, help_text="Bo'sh qolsa — mahsulot nomi")
     tavsifi = models.TextField("Tavsifi", blank=True, help_text="Bo'sh qolsa — mahsulot tavsifi")
     narx = models.PositiveIntegerField("Narxi (so'm)", null=True, blank=True, help_text="Bo'sh qolsa — mahsulot narxi")
-    rasm = models.ImageField("Rasm", upload_to="products/variants/", null=True, blank=True)
 
     def __str__(self):
         return f"{self.mahsulot.nomi} — {self.avtomobil.nomi}"
@@ -174,9 +175,25 @@ class MahsulotVarianti(models.Model):
         return self.narx if self.narx is not None else self.mahsulot.narx
 
     class Meta:
-        verbose_name = "Mashina turi varianti"
-        verbose_name_plural = "Mashina turi variantlari"
+        verbose_name = "Boshqa mashina turi"
+        verbose_name_plural = "Boshqa mashina turlari"
         unique_together = ("mahsulot", "avtomobil")
+
+
+class MahsulotVariantRasmi(models.Model):
+    variant = models.ForeignKey(
+        MahsulotVarianti, on_delete=models.CASCADE, related_name="rasmlar", verbose_name="Mashina turi"
+    )
+    rasm = models.ImageField("Rasm", upload_to="products/variants/")
+    tartib = models.PositiveIntegerField("Tartib", default=0)
+
+    def __str__(self):
+        return f"{self.variant} rasmi"
+
+    class Meta:
+        verbose_name = "Mashina turi rasmi"
+        verbose_name_plural = "Mashina turi rasmlari"
+        ordering = ["tartib", "id"]
 
 
 class BotMijoz(models.Model):

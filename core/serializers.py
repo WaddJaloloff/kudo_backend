@@ -1,4 +1,6 @@
 from rest_framework import serializers
+
+from .pricing import mashina_turlari
 from .models import (
     Mahsulot,
     MahsulotXususiyati,
@@ -24,16 +26,21 @@ class MahsulotVariantiSerializer(serializers.ModelSerializer):
     tavsifi = serializers.SerializerMethodField()
     narx = serializers.IntegerField(source="amaldagi_narx", allow_null=True)
     rasm = serializers.SerializerMethodField()
+    rasmlar = serializers.SerializerMethodField()
 
     class Meta:
         model = MahsulotVarianti
-        fields = ["id", "avtomobil", "avtomobil_slug", "nomi", "tavsifi", "narx", "rasm"]
+        fields = ["id", "avtomobil", "avtomobil_slug", "nomi", "tavsifi", "narx", "rasm", "rasmlar"]
 
     def get_tavsifi(self, obj):
         return obj.tavsifi or obj.mahsulot.tavsifi
 
+    def get_rasmlar(self, obj):
+        return [{"id": r.id, "rasm": _abs_url(self, r.rasm)} for r in obj.rasmlar.all()]
+
     def get_rasm(self, obj):
-        return _abs_url(self, obj.rasm)
+        rasmlar = list(obj.rasmlar.all())
+        return _abs_url(self, rasmlar[0].rasm) if rasmlar else None
 
 
 class MahsulotXususiyatiSerializer(serializers.ModelSerializer):
@@ -52,8 +59,8 @@ class MahsulotSerializer(serializers.ModelSerializer):
     rasmlar = MahsulotRasmiSerializer(many=True, read_only=True)
     xususiyatlar = MahsulotXususiyatiSerializer(many=True, read_only=True)
 
-    # eski avtomobil kategoriyasi
-    avtomobillar = serializers.StringRelatedField(many=True)
+    # Barcha mashina turlari: asosiy mahsulotniki + alohida variantlar
+    avtomobillar = serializers.SerializerMethodField()
 
     # mahsulot kategoriyasi (filter va catalog uchun)
     mahsulot_kategoriyasi = serializers.StringRelatedField()
@@ -78,8 +85,12 @@ class MahsulotSerializer(serializers.ModelSerializer):
             "kategoriyalar",
         ]
 
+    def get_avtomobillar(self, obj):
+        return mashina_turlari(obj)
+
     def get_asosiy_rasm(self, obj):
-        rasm = obj.rasmlar.filter(asosiy=True).first() or obj.rasmlar.first()
+        rasmlar = list(obj.rasmlar.all())
+        rasm = next((r for r in rasmlar if r.asosiy), rasmlar[0] if rasmlar else None)
         if rasm and rasm.rasm:
             request = self.context.get("request")
             if request:

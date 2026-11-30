@@ -9,6 +9,15 @@ class SavatXatosi(ValueError):
     pass
 
 
+def mashina_turlari(mahsulot):
+    """Mahsulotning barcha mashina turlari: avval asosiy mahsulotniki, keyin alohida variantlar."""
+    nomlar = [a.nomi for a in mahsulot.avtomobillar.all()]
+    for v in mahsulot.variantlar.all():
+        if v.avtomobil.nomi not in nomlar:
+            nomlar.append(v.avtomobil.nomi)
+    return nomlar
+
+
 def hisobla(items):
     """items: [{"id": int, "soni": int, "mashina_turi": str}] -> (qatorlar, jami_summa)."""
     if not items:
@@ -16,7 +25,7 @@ def hisobla(items):
 
     ids = [int(i["id"]) for i in items]
     mahsulotlar = {
-        m.id: m for m in Mahsulot.objects.filter(id__in=ids).prefetch_related("avtomobillar")
+        m.id: m for m in Mahsulot.objects.filter(id__in=ids).prefetch_related("avtomobillar", "variantlar__avtomobil")
     }
     variantlar = {
         (v.mahsulot_id, v.avtomobil.nomi): v
@@ -33,7 +42,7 @@ def hisobla(items):
             raise SavatXatosi(f"Noto'g'ri miqdor: {m.nomi}")
 
         mashina = (item.get("mashina_turi") or "").strip()
-        avtolar = [a.nomi for a in m.avtomobillar.all()]
+        avtolar = mashina_turlari(m)
         if avtolar and mashina not in avtolar:
             raise SavatXatosi(f"Mashina turini tanlang: {m.nomi}")
 

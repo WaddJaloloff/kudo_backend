@@ -34,12 +34,12 @@ class MahsulotViewSet(viewsets.ReadOnlyModelViewSet):
     def get_queryset(self):
         qs = (Mahsulot.objects.all()
               .prefetch_related("rasmlar", "xususiyatlar", "avtomobillar",
-                                "variantlar__avtomobil", "variantlar__mahsulot")
+                                "variantlar__avtomobil", "variantlar__mahsulot", "variantlar__rasmlar")
               .select_related("mahsulot_kategoriyasi"))
         avtomobil = self.request.query_params.get("avtomobil")
         kategoriya = self.request.query_params.get("kategoriya")
         if avtomobil:
-            qs = qs.filter(avtomobillar__slug=avtomobil)
+            qs = qs.filter(Q(avtomobillar__slug=avtomobil) | Q(variantlar__avtomobil__slug=avtomobil))
         if kategoriya:
             qs = qs.filter(mahsulot_kategoriyasi__slug=kategoriya)
         return qs.distinct()
@@ -55,7 +55,8 @@ class MahsulotViewSet(viewsets.ReadOnlyModelViewSet):
         if not mashina:
             return Response([])
         qs = (self.get_queryset()
-              .filter(Q(avtomobillar__nomi=mashina) | Q(avtomobillar__slug=mashina))
+              .filter(Q(avtomobillar__nomi=mashina) | Q(avtomobillar__slug=mashina)
+                      | Q(variantlar__avtomobil__nomi=mashina) | Q(variantlar__avtomobil__slug=mashina))
               .exclude(pk=mahsulot.pk)
               .distinct())
         # Avval boshqa kategoriyalardan (to'ldiruvchi qismlar), keyin shu kategoriyadan
@@ -94,3 +95,19 @@ class CheckoutView(APIView):
             {"id": b.id, "token": token, "jami_summa": jami, "bot_url": f"https://t.me/{bot}?start=o_{token}"},
             status=status.HTTP_201_CREATED,
         )
+
+
+class CheckoutHolatView(APIView):
+    """Sayt savatni bo'shatishi uchun: bot orqali tasdiqlanganmi yoki yo'q.
+
+    Faqat holatni qaytaradi — shaxsiy ma'lumot yo'q. Token 22 belgili tasodifiy satr.
+    """
+
+    authentication_classes = []
+    permission_classes = []
+
+    def get(self, request, token):
+        b = Buyurtma.objects.filter(token=token).only("holat").first()
+        if not b:
+            return Response({"detail": "topilmadi"}, status=status.HTTP_404_NOT_FOUND)
+        return Response({"holat": b.holat})

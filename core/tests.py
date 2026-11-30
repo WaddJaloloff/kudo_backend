@@ -113,3 +113,100 @@ class PaymeTests(BaseData):
         r = self.rpc("CheckPerformTransaction", {"amount": 100000, "account": {"order_id": b.id}})
         self.assertEqual(r["error"]["code"], -31050)
         self.assertFalse(PaymeTranzaksiya.objects.exists())
+
+
+class VariantOnlyCarTests(BaseData):
+    """Asosiy mahsulotda yo'q, faqat «Boshqa mashina turi» sifatida qo'shilgan mashina."""
+
+    def setUp(self):
+        super().setUp()
+        self.damas = Avtomobil.objects.create(nomi="Damas", slug="damas")
+        MahsulotVarianti.objects.create(mahsulot=self.m, avtomobil=self.damas, nomi="Amortizator Damas", narx=200000)
+
+    def test_variant_car_listed_in_product(self):
+        data = self.c.get(f"/api/products/{self.m.id}/").json()
+        self.assertEqual(data["avtomobillar"], ["Cobalt", "Nexia 3", "Damas"])
+        self.assertEqual(self.c.get("/api/products/?avtomobil=damas").json()[0]["id"], self.m.id)
+
+    def test_same_product_two_cars_in_one_order(self):
+        res = self.c.post("/api/checkout/", {"mahsulotlar": [
+            {"id": self.m.id, "soni": 1, "mashina_turi": "Nexia 3"},
+            {"id": self.m.id, "soni": 2, "mashina_turi": "Damas"},
+        ]}, format="json")
+        self.assertEqual(res.status_code, 201, res.content)
+        b = Buyurtma.objects.get(pk=res.json()["id"])
+        self.assertEqual([(q["mashina_turi"], q["soni"], q["summa"]) for q in b.mahsulotlar],
+                         [("Nexia 3", 1, 300000), ("Damas", 2, 400000)])
+        self.assertEqual(b.jami_summa, 700000)
+
+    def test_checkout_status_endpoint(self):
+        res = self.c.post("/api/checkout/", {"mahsulotlar": [{"id": self.moy.id, "soni": 1}]}, format="json")
+        token = res.json()["token"]
+        self.assertEqual(self.c.get(f"/api/checkout/{token}/").json(), {"holat": "qoralama"})
+        Buyurtma.objects.filter(token=token).update(holat="yangi")
+        self.assertEqual(self.c.get(f"/api/checkout/{token}/").json(), {"holat": "yangi"})
+        self.assertEqual(self.c.get("/api/checkout/yoq-token/").status_code, 404)
+
+
+@override_settings(MEDIA_ROOT="/tmp/kudo_test_media")
+class AdminImageUploadTests(TestCase):
+    def setUp(self):
+        from django.contrib.auth.models import User
+        self.u = User.objects.create_superuser("admin", "a@a.uz", "pass12345")
+        self.client.force_login(self.u)
+        self.cobalt = Avtomobil.objects.create(nomi="Cobalt", slug="cobalt")
+        self.damas = Avtomobil.objects.create(nomi="Damas", slug="damas")
+
+    @staticmethod
+    def _img(name):
+        import io
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new("RGB", (10, 10), "red").save(buf, "PNG")
+        return SimpleUploadedFile(name, buf.getvalue(), content_type="image/png")
+
+    def _post(self, url, data):
+        base = {
+            "variantlar-TOTAL_FORMS": "1", "variantlar-INITIAL_FORMS": "0",
+            "variantlar-MIN_NUM_FORMS": "0", "variantlar-MAX_NUM_FORMS": "1000",
+            "xususiyatlar-TOTAL_FORMS": "0", "xususiyatlar-INITIAL_FORMS": "0",
+            "xususiyatlar-MIN_NUM_FORMS": "0", "xususiyatlar-MAX_NUM_FORMS": "1000",
+        }
+        base.update(data)
+        return self.client.post(url, base)
+
+    def test_add_product_with_base_and_variant_images(self):
+        res = self._post("/admin/core/mahsulot/add/", {
+            "nomi": "Amortizator", "tavsifi": "Orqa", "narx": "300000", "avtomobillar": [self.cobalt.pk],
+            "yangi_rasmlar": [self._img("a.png"), self._img("b.png")],
+            "variantlar-0-avtomobil": self.damas.pk, "variantlar-0-nomi": "Amortizator Damas",
+            "variantlar-0-narx": "200000", "variantlar-0-tavsifi": "",
+            "variantlar-0-yangi_rasmlar": [self._img("c.png"), self._img("d.png"), self._img("e.png")],
+        })
+        self.assertEqual(res.status_code, 302, res.content.decode()[:3000])
+        m = Mahsulot.objects.get(nomi="Amortizator")
+        self.assertEqual(m.rasmlar.count(), 2)
+        self.assertEqual(m.rasmlar.filter(asosiy=True).count(), 1)
+        v = m.variantlar.get()
+        self.assertEqual((v.avtomobil, v.narx, v.rasmlar.count()), (self.damas, 200000, 3))
+
+        data = APIClient().get(f"/api/products/{m.id}/").json()
+        self.assertEqual(data["avtomobillar"], ["Cobalt", "Damas"])
+        self.assertEqual(len(data["variantlar"][0]["rasmlar"]), 3)
+
+        # Tahrirlash: bitta variant rasmini o'chirish va asosiy rasmni almashtirish
+        ikkinchi = m.rasmlar.order_by("id").last()
+        res = self._post(f"/admin/core/mahsulot/{m.pk}/change/", {
+            "nomi": "Amortizator", "tavsifi": "Orqa", "narx": "300000", "avtomobillar": [self.cobalt.pk],
+            "asosiy_rasm": ikkinchi.pk,
+            "variantlar-INITIAL_FORMS": "1",
+            "variantlar-0-id": v.pk, "variantlar-0-mahsulot": m.pk,
+            "variantlar-0-avtomobil": self.damas.pk, "variantlar-0-nomi": "Amortizator Damas",
+            "variantlar-0-narx": "200000", "variantlar-0-tavsifi": "",
+            "variantlar-0-ochiriladigan_rasmlar": [v.rasmlar.first().pk],
+        })
+        self.assertEqual(res.status_code, 302, res.content.decode()[:3000])
+        self.assertEqual(v.rasmlar.count(), 2)
+        self.assertTrue(m.rasmlar.get(pk=ikkinchi.pk).asosiy)
+        self.assertEqual(m.rasmlar.filter(asosiy=True).count(), 1)
