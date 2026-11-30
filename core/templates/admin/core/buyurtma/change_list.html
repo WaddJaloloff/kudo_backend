@@ -1,0 +1,11 @@
+{% extends "admin/change_list.html" %}
+{% block result_list %}
+<div class="mb-3 d-flex flex-wrap" style="gap:8px">
+  {% for t in holat_tugmalari %}
+  <a href="?{{ t.query }}" class="btn btn-sm {% if t.faol %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+    {{ t.nomi }} <span class="badge {% if t.faol %}badge-light{% else %}badge-secondary{% endif %} ml-1">{{ t.soni }}</span>
+  </a>
+  {% endfor %}
+</div>
+{{ block.super }}
+{% endblock %}

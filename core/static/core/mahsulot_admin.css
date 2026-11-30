@@ -12,3 +12,12 @@
   background: #28a745; color: #fff !important; font-weight: 700; font-size: 15px;
 }
 #variantlar-group .add-row a:hover { background: #218838; }
+
+/* Mahsulot sahifasi: tashqi umumiy kartani olib tashlab, har bir bo'limni alohida karta qilish */
+.model-mahsulot.change-form #content-main .col-lg-9 > .card {
+  background: transparent; border: 0; box-shadow: none;
+}
+.model-mahsulot.change-form #content-main .col-lg-9 > .card > .card-body { padding: 0; }
+.model-mahsulot.change-form #content-main .col-lg-9 > .card > .card-body > * { margin-bottom: 1.5rem; }
+.model-mahsulot.change-form .card-header .card-title,
+.model-mahsulot.change-form .inline-group > .card > .card-header { font-weight: 700; font-size: 1.1rem; }

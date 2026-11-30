@@ -1,0 +1,92 @@
+{% extends "admin/index.html" %}
+{% block content %}
+{% if stat %}
+<style>
+  .kudo-stat .small-box .inner h3 { font-size: 1.7rem; white-space: nowrap; }
+  .kudo-stat .small-box .inner p { font-size: .9rem; margin: 0; }
+  .kudo-bars { display: flex; align-items: flex-end; gap: 6px; height: 160px; padding-top: 18px; }
+  .kudo-bars .bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+  .kudo-bars .bar span.v { font-size: 11px; color: #555; }
+  .kudo-bars .bar div { width: 100%; background: #e30613; border-radius: 4px 4px 0 0; min-height: 2px; }
+  .kudo-bars .bar span.d { font-size: 10px; color: #888; margin-top: 4px; }
+</style>
+<div class="kudo-stat">
+  <div class="row">
+    {% for k in stat.kartalar %}
+    <div class="col-xl-3 col-lg-4 col-md-6 col-12">
+      <div class="small-box bg-{{ k.rang }}">
+        <div class="inner"><h3>{{ k.qiymat }}</h3><p>{{ k.nomi }}</p></div>
+        <div class="icon"><i class="{{ k.ikon }}"></i></div>
+        {% if k.url %}<a href="{% url 'admin:index' %}{{ k.url }}" class="small-box-footer">Ko'rish <i class="fas fa-arrow-circle-right"></i></a>
+        {% else %}<span class="small-box-footer">&nbsp;</span>{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="row">
+    <div class="col-lg-8 col-12">
+      <div class="card">
+        <div class="card-header"><h3 class="card-title">Oxirgi 14 kun — buyurtmalar</h3></div>
+        <div class="card-body">
+          <div class="kudo-bars">
+            {% for k in stat.kunlar %}
+            <div class="bar" title="{{ k.sana }}: {{ k.soni }} ta">
+              <span class="v">{{ k.soni }}</span><div style="height: {{ k.foiz }}%"></div><span class="d">{{ k.sana }}</span>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-4 col-12">
+      <div class="card">
+        <div class="card-header"><h3 class="card-title">Buyurtmalar holati</h3></div>
+        <div class="card-body p-0">
+          <table class="table table-sm mb-0">
+            {% for h in stat.holatlar %}
+            <tr>
+              <td><a href="{% url 'admin:core_buyurtma_changelist' %}?holat__exact={{ h.kod }}">{{ h.nomi }}</a></td>
+              <td class="text-right"><span class="badge badge-{{ h.rang }}">{{ h.soni }}</span></td>
+            </tr>
+            {% endfor %}
+          </table>
+        </div>
+        {% if stat.konversiya is not None %}
+        <div class="card-footer small">
+          Botda tasdiqlanish (30 kun): <b>{{ stat.konversiya }}%</b>
+          — {{ stat.tasdiq_30 }} tasdiqlandi, {{ stat.qoralama_30 }} tasdiqlanmay qoldi
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="col-md-6 col-12">
+      <div class="card">
+        <div class="card-header"><h3 class="card-title">Eng ko'p sotilgan mahsulotlar (30 kun)</h3></div>
+        <div class="card-body p-0">
+          <table class="table table-sm mb-0">
+            {% for nomi, soni in stat.top_mahsulotlar %}<tr><td>{{ nomi }}</td><td class="text-right"><b>{{ soni }}</b> ta</td></tr>
+            {% empty %}<tr><td class="text-muted">Hozircha ma'lumot yo'q</td></tr>{% endfor %}
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-6 col-12">
+      <div class="card">
+        <div class="card-header"><h3 class="card-title">Eng ko'p so'ralgan mashina turlari (30 kun)</h3></div>
+        <div class="card-body p-0">
+          <table class="table table-sm mb-0">
+            {% for nomi, soni in stat.top_mashinalar %}<tr><td>{{ nomi }}</td><td class="text-right"><b>{{ soni }}</b> ta</td></tr>
+            {% empty %}<tr><td class="text-muted">Hozircha ma'lumot yo'q</td></tr>{% endfor %}
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+{{ block.super }}
+{% endblock %}

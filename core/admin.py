@@ -55,7 +55,7 @@ class MahsulotVariantiInline(admin.StackedInline):
     fields = ("avtomobil", "narx", "nomi", "tavsifi", "yangi_rasmlar", "ochiriladigan_rasmlar")
     # Django tugmasi: «Boshqa <verbose_name> qo'shish» -> «Boshqa mashina turi qo'shish»
     verbose_name = "mashina turi"
-    verbose_name_plural = "Boshqa mashina turlari (har biri o'z rasmi, nomi, tavsifi va narxi bilan)"
+    verbose_name_plural = "Boshqa mashina turlari"
 
 
 # 📦 Mahsulot admin
@@ -187,6 +187,31 @@ class BuyurtmaAdmin(admin.ModelAdmin):
                        "manzil", "telegram_id", "telegram_username", "tolov_holati", "billz_yuborildi")
     exclude = ("mahsulotlar",)
 
+    def changelist_view(self, request, extra_context=None):
+        # Jadval ustidagi status tugmalari: Barchasi, Yangi, Qabul qilindi, ...
+        from django.db.models import Count
+        soni = dict(Buyurtma.objects.values_list("holat").annotate(n=Count("id")))
+        joriy = request.GET.get("holat__exact", "")
+
+        def query(holat):
+            q = request.GET.copy()
+            q.pop("holat__exact", None)
+            q.pop("p", None)
+            if holat:
+                q["holat__exact"] = holat
+            return q.urlencode()
+
+        tugmalar = [{"nomi": "Barchasi", "soni": sum(v for k, v in soni.items() if k != "qoralama"),
+                     "query": query(""), "faol": joriy == ""}]
+        for kod, nomi in Buyurtma.HOLAT_CHOICES:
+            if kod == "qoralama":
+                continue
+            tugmalar.append({"nomi": nomi, "soni": soni.get(kod, 0), "query": query(kod), "faol": joriy == kod})
+        tugmalar.append({"nomi": "Botda tasdiqlanmagan", "soni": soni.get("qoralama", 0),
+                         "query": query("qoralama"), "faol": joriy == "qoralama"})
+        extra_context = {**(extra_context or {}), "holat_tugmalari": tugmalar}
+        return super().changelist_view(request, extra_context)
+
     def get_queryset(self, request):
         # Botda tugallanmagan qoralamalar alohida filtrda ko'rinadi
         qs = super().get_queryset(request)
@@ -223,3 +248,17 @@ class BotMijozAdmin(admin.ModelAdmin):
 class PaymeTranzaksiyaAdmin(admin.ModelAdmin):
     list_display = ("payme_id", "buyurtma", "summa", "holat")
     readonly_fields = [f.name for f in PaymeTranzaksiya._meta.fields]
+
+
+# 📊 Bosh sahifa (dashboard) statistikasi
+_asl_index = admin.site.index
+
+
+def _kudo_index(request, extra_context=None):
+    from .dashboard import statistika
+    extra_context = {**(extra_context or {}), "stat": statistika()}
+    return _asl_index(request, extra_context)
+
+
+admin.site.index = _kudo_index
+admin.site.index_template = "admin/kudo_index.html"

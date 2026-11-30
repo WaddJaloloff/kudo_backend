@@ -108,8 +108,8 @@ class TelegramFoydalanuvchi(models.Model):
         return f"{self.telegram_id} - {self.telefon_raqam}"
 
     class Meta:
-        verbose_name = "Telegram foydalanuvchisi "
-        verbose_name_plural = "Telegram foydalanuvchilar "
+        verbose_name = "HimoyaBot foydalanuvchisi"
+        verbose_name_plural = "HimoyaBot foydalanuvchilari"
 
 
 class TasdiqlovchiSet(models.Model):
@@ -210,8 +210,8 @@ class BotMijoz(models.Model):
         return f"{self.ism or self.telegram_username or self.telegram_id}"
 
     class Meta:
-        verbose_name = "Bot mijozi"
-        verbose_name_plural = "Bot mijozlari"
+        verbose_name = "BuyurtmaBot foydalanuvchisi"
+        verbose_name_plural = "BuyurtmaBot foydalanuvchilari"
         ordering = ["-yaratilgan_vaqti"]
 
 
