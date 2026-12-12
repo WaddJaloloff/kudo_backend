@@ -24,6 +24,11 @@ ALLOWED_HOSTS = [
     "localhost",
     "127.0.0.1",
 ]
+# Qo'shimcha hostlar (masalan dev muhit domeni): vergul bilan
+ALLOWED_HOSTS += [h.strip() for h in os.getenv('EXTRA_ALLOWED_HOSTS', '').split(',') if h.strip()]
+
+# Admin panelga HTTPS orqali kirishda CSRF uchun ishonchli manzillar: vergul bilan
+CSRF_TRUSTED_ORIGINS = [o.strip() for o in os.getenv('CSRF_TRUSTED_ORIGINS', '').split(',') if o.strip()]
 
 #Application definition
 
