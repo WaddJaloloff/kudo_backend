@@ -159,6 +159,23 @@ def qaytarish(ariza, izoh):
 
 
 @transaction.atomic
+def taklifni_olib_tashlash(ariza, qator_id):
+    """Mijoz admin taklif qilgan (yangi) mahsulotni o'zi olib tashlaydi. Summa va chegirma qayta hisoblanadi."""
+    ariza = A.objects.select_for_update().get(pk=ariza.pk)
+    _tekshir(ariza, A.MIJOZDA)
+    q = ariza.qatorlar.filter(pk=qator_id, asl_soni__isnull=True).first()
+    if not q:
+        raise HolatXatosi("Faqat biz taklif qilgan mahsulotni olib tashlash mumkin")
+    nomi = q.nomi
+    q.delete()
+    ariza.qayta_hisobla()
+    if not ariza.jami:
+        raise HolatXatosi("Arizada birorta ham mahsulot qolmaydi — o'rniga arizani bekor qiling")
+    _t(ariza, "mijoz", f"Taklifni olib tashladi: {nomi}")
+    return ariza
+
+
+@transaction.atomic
 def mijoz_bekor(ariza):
     ariza = A.objects.select_for_update().get(pk=ariza.pk)
     _tekshir(ariza, A.YANGI, A.KORILMOQDA, A.MIJOZDA, A.QAYTARILDI, A.TASDIQLANDI)

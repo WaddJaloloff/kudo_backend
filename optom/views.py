@@ -149,6 +149,18 @@ class ArizalarView(_Mijoz):
         return Response(ariza_json(request, self.ariza(a.pk)), status=status.HTTP_201_CREATED)
 
 
+class TaklifOlibTashlashView(_Mijoz):
+    def post(self, request, pk, qator_id):
+        a = self.ariza(pk)
+        if not a:
+            return Response({"detail": "Topilmadi"}, status=status.HTTP_404_NOT_FOUND)
+        try:
+            xizmat.taklifni_olib_tashlash(a, qator_id)
+        except xizmat.HolatXatosi as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(ariza_json(request, self.ariza(pk)))
+
+
 class ArizaView(_Mijoz):
     AMALLAR = {
         "tasdiqlash": lambda a, izoh: xizmat.tasdiqlash(a, izoh),

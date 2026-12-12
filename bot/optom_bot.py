@@ -20,6 +20,9 @@ django.setup()
 
 from django.conf import settings  # noqa: E402
 
+from django.db import close_old_connections  # noqa: E402
+
+from optom.models import OptomMijoz  # noqa: E402
 from optom.xizmat import webapp_url  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -38,18 +41,20 @@ _stiker_id = {"id": None}  # birinchi yuborilgandan keyin Telegram file_id qayta
 def stiker_yubor(chat_id):
     try:
         if _stiker_id["id"]:
-            bot.send_sticker(chat_id, _stiker_id["id"])
+            bot.send_sticker(chat_id, _stiker_id["id"], reply_markup=types.ReplyKeyboardRemove())
             return
         with open(STIKER_FAYL, "rb") as f:
-            msg = bot.send_sticker(chat_id, f)
+            msg = bot.send_sticker(chat_id, f, reply_markup=types.ReplyKeyboardRemove())
         _stiker_id["id"] = msg.sticker.file_id
     except Exception as exc:  # noqa: BLE001 — stiker bo'lmasa ham salom matni ketadi
         log.warning("Stiker yuborilmadi: %s", exc)
 
 
 def klaviatura():
-    kb = types.ReplyKeyboardMarkup(resize_keyboard=True)
-    kb.add(types.KeyboardButton(TUGMA, web_app=types.WebAppInfo(webapp_url())))
+    # Inline tugma (reply-keyboard emas): faqat shunda webview Telegram initData oladi va mijoz
+    # chatga bog'lanadi — admin javob berganda xabar shu orqali keladi.
+    kb = types.InlineKeyboardMarkup()
+    kb.add(types.InlineKeyboardButton(TUGMA, web_app=types.WebAppInfo(webapp_url())))
     return kb
 
 
@@ -59,7 +64,7 @@ def start(m):
     bot.send_message(
         m.chat.id,
         "Bu <b>KUDO optom</b> do'koni.\n\n"
-        f"1️⃣ Pastdagi <b>«{TUGMA}»</b> tugmasini bosing.\n"
+        f"1️⃣ Shu xabar ostidagi <b>«{TUGMA}»</b> tugmasini bosing.\n"
         "2️⃣ Sizga berilgan <b>kodni</b> kiriting (bir marta).\n"
         "3️⃣ Kerakli mahsulotlar sonini yozing va <b>«Ariza yuborish»</b> ni bosing.\n\n"
         "Arizangizni ko'rib chiqib, shu yerga xabar yuboramiz.",
@@ -69,6 +74,20 @@ def start(m):
 
 @bot.message_handler(func=lambda m: True, chat_types=["private"])
 def boshqa(m):
+    # Mijoz kodini botga yuborsa — xabarlar shu chatga kelishi uchun bog'laymiz
+    matn = (m.text or "").strip()
+    close_old_connections()
+    mijoz = OptomMijoz.objects.filter(token=matn).first() if 15 <= len(matn) <= 40 else None
+    if mijoz:
+        if not mijoz.faol:
+            bot.send_message(m.chat.id, "Kirishingiz cheklangan. KUDO menejeriga murojaat qiling.")
+            return
+        mijoz.telegram_id = m.from_user.id
+        mijoz.telegram_username = f"@{m.from_user.username}" if m.from_user.username else ""
+        mijoz.save(update_fields=["telegram_id", "telegram_username"])
+        bot.send_message(m.chat.id, f"✅ {mijoz.ism}, arizalaringiz bo'yicha xabarlar shu yerga keladi.\n\n"
+                                    f"Buyurtma uchun «{TUGMA}» tugmasini bosing 👇", reply_markup=klaviatura())
+        return
     bot.send_message(m.chat.id, f"Buyurtma berish uchun pastdagi «{TUGMA}» tugmasini bosing 👇",
                      reply_markup=klaviatura())
 

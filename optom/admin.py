@@ -174,7 +174,8 @@ class QatorInline(admin.TabularInline):
     can_delete = False
     autocomplete_fields = ("mahsulot",)
     verbose_name = "Mahsulot"
-    verbose_name_plural = "Mahsulotlar — miqdor/narxni o'zgartiring, 0 = olib tashlash, «Yana qo'shish» = yangi taklif"
+    verbose_name_plural = "Mahsulotlar"
+    classes = ("optom-qatorlar",)
 
     def get_fields(self, request, obj=None):
         return ("rasm", "mahsulot", "mijoz_sorovi", "birlik", "soni", "narx_dona", "summa_som", "belgi",
@@ -203,14 +204,16 @@ class QatorInline(admin.TabularInline):
             return "—"
         if q.admin_qoshgan:
             return format_html('<span class="badge badge-success">Siz taklif qildingiz</span>')
-        return f"{q.asl_soni} {q.asl_birlik} × {som(q.asl_narx_dona)}"
+        return format_html("{} {}<br><small class='text-muted'>{} / dona</small>", q.asl_soni, q.asl_birlik,
+                           som(q.asl_narx_dona))
 
     @admin.display(description="Summa")
     def summa_som(self, q):
         if not q.pk:
             return "—"
-        p = f" ({q.dona_soni} dona)" if q.birlik == "pachka" else ""
-        return f"{som(q.summa)}{p}"
+        if q.birlik == "pachka":
+            return format_html("<b>{}</b><br><small class='text-muted'>{} dona</small>", som(q.summa), q.dona_soni)
+        return format_html("<b>{}</b>", som(q.summa))
 
     @admin.display(description="O'zgarish")
     def belgi(self, q):
@@ -237,8 +240,10 @@ class OptomArizaAdmin(admin.ModelAdmin):
     search_fields = ("id", "mijoz__ism", "mijoz__telefon")
     change_list_template = "admin/optom/optomariza/change_list.html"
     change_form_template = "admin/optom/optomariza/change_form.html"
+    jazzmin_section_order = ("Ariza", "Mahsulotlar", "Tarix", "To'lov va Billz")
     fieldsets = (
-        (None, {"fields": ("mijoz", "holat_belgi", "mijoz_izohi", "admin_izohi", "hisob", "tarix_jadval")}),
+        ("Ariza", {"fields": ("mijoz_izohi", "admin_izohi", "hisob")}),
+        ("Tarix", {"fields": ("tarix_jadval",)}),
         ("To'lov va Billz", {"classes": ("collapse",), "fields": (
             "tolov_usuli", "tolangan_vaqti", "billz_holat", "billz_order_number", "billz_xato")}),
     )
@@ -294,14 +299,16 @@ class OptomArizaAdmin(admin.ModelAdmin):
         tugmalar = []
         if a:
             if a.tahrirlanadimi:
-                tugmalar.append(("_yuborish", "📤 Saqlash va mijozga yuborish", "success"))
+                tugmalar.append(("_yuborish", "📤 Mijozga yuborish", "success"))
+                tugmalar.append(("_continue", "💾 Faqat saqlash (yubormasdan)", "outline-secondary"))
             if a.holat == OptomAriza.TASDIQLANDI:
                 tugmalar.append(("_naqd", "💵 To'landi (naqd / boshqa usul)", "primary"))
             if a.holat == OptomAriza.TOLANDI:
                 tugmalar.append(("_yakunlash", "📦 Topshirildi — yakunlash", "primary"))
             if a.holat not in (OptomAriza.YAKUNLANDI, OptomAriza.BEKOR):
                 tugmalar.append(("_bekor", "❌ Arizani bekor qilish", "danger"))
-        extra_context = {**(extra_context or {}), "optom_tugmalar": tugmalar, "ariza": a}
+        extra_context = {**(extra_context or {}), "optom_tugmalar": tugmalar, "ariza": a,
+                         "ariza_jami": som(a.jami) if a else ""}
         return super().change_view(request, object_id, form_url, extra_context)
 
     def save_formset(self, request, form, formset, change):

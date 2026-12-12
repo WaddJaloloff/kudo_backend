@@ -157,6 +157,14 @@ class ArizaTests(Asos):
         self.assertEqual(d["admin_izohi"], "Kolodka faqat pachkada")
         self.assertIsNone(d["tolov"])
 
+        # mijoz admin taklifini o'zi olib tashlaydi (faqat yangi taklifni)
+        yangi = next(q for q in d["qatorlar"] if q["ozgarish"] == "yangi")
+        eski = next(q for q in d["qatorlar"] if q["ozgarish"] == "ozgardi")
+        self.assertEqual(self.c.post(f"/api/optom/arizalar/{a.id}/taklif/{eski['id']}/olib-tashlash/").status_code, 400)
+        d = self.c.post(f"/api/optom/arizalar/{a.id}/taklif/{yangi['id']}/olib-tashlash/").json()
+        self.assertEqual([q["ozgarish"] for q in d["qatorlar"]], ["ozgardi", "olib_tashlandi"])
+        self.assertEqual(d["summa"], 20_000_000)
+
         # mijoz qaytaradi -> admin qayta yuboradi -> mijoz tasdiqlaydi
         self.assertEqual(self.c.post(f"/api/optom/arizalar/{a.id}/qaytarish/", {"izoh": ""}).status_code, 400)
         r = self.c.post(f"/api/optom/arizalar/{a.id}/qaytarish/", {"izoh": "15 pachka bo'lsin"})

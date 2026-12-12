@@ -1,40 +1,57 @@
 {% extends "admin/change_form.html" %}
+{% block extrastyle %}{{ block.super }}
+<style>
+  .optom-stat{border-radius:12px;padding:12px 14px;background:#fff;border:1px solid #e5e7eb;height:100%}
+  .optom-stat .l{font-size:12px;color:#6b7280;text-transform:uppercase;letter-spacing:.05em}
+  .optom-stat .v{font-size:20px;font-weight:700;line-height:1.2;margin-top:2px}
+  .optom-qatorlar .card-body{padding:0!important;overflow-x:auto}
+  .optom-qatorlar table{min-width:860px;margin:0}
+  .optom-qatorlar td,.optom-qatorlar th{vertical-align:middle!important}
+  .optom-qatorlar input[type=number]{max-width:110px}
+  .optom-tugmalar .btn{font-weight:600;padding:.6rem .75rem}
+  .optom-tugmalar .btn-success{font-size:17px;padding:.8rem}
+</style>
+{% endblock %}
 {% block form_top %}
 {% if ariza %}
+<div class="row mb-3">
+  <div class="col-6 col-md-3 mb-2"><div class="optom-stat"><div class="l">Holat</div><div class="v" style="font-size:16px">{{ ariza.get_holat_display }}</div></div></div>
+  <div class="col-6 col-md-3 mb-2"><div class="optom-stat"><div class="l">Mijoz</div><div class="v" style="font-size:16px">{{ ariza.mijoz.ism }}</div></div></div>
+  <div class="col-6 col-md-3 mb-2"><div class="optom-stat"><div class="l">Chegirma</div><div class="v">{{ ariza.chegirma_foiz }}%</div></div></div>
+  <div class="col-6 col-md-3 mb-2"><div class="optom-stat" style="border-color:#16a34a"><div class="l">To'lanadi</div><div class="v text-success">{{ ariza_jami }}</div></div></div>
+</div>
 <div class="alert {% if ariza.tahrirlanadimi %}alert-warning{% else %}alert-light border{% endif %} mb-3" style="font-size:15px">
   {% if ariza.holat == "yangi" or ariza.holat == "korilmoqda" %}
-    <b>Nima qilish kerak:</b> miqdor yoki narxni o'zgartiring (0 = olib tashlash), kerak bo'lsa «Yana qo'shish» orqali
-    yangi mahsulot taklif qiling, mijozga izoh yozing va <b>«Saqlash va mijozga yuborish»</b> ni bosing.
-    O'zgartirmasangiz ham yuboring — mijoz tasdiqlaydi.
+    <b>Nima qilish kerak:</b> pastdagi «Mahsulotlar» jadvalida soni yoki narxni o'zgartiring (0 = olib tashlash),
+    kerak bo'lsa «Yana qo'shish» bilan yangi mahsulot taklif qiling, mijozga izoh yozing va
+    <b>«📤 Mijozga yuborish»</b> ni bosing. O'zgartirmasangiz ham yuboring — mijoz tasdiqlaydi.
   {% elif ariza.holat == "qaytarildi" %}
-    <b>Mijoz rozi bo'lmadi.</b> Tarixdagi izohini o'qing, arizani to'g'rilab qayta yuboring.
+    <b>Mijoz rozi bo'lmadi.</b> «Tarix» dagi izohini o'qing, arizani to'g'rilab <b>«📤 Mijozga yuborish»</b> ni bosing.
   {% elif ariza.holat == "mijozda" %}
-    Ariza mijozga yuborilgan — u tasdiqlashini kutyapmiz. O'zgartirish uchun mijoz qaytarishi kerak.
+    Ariza mijozga yuborilgan — u tasdiqlashini kutyapmiz.
   {% elif ariza.holat == "tasdiqlandi" %}
-    Mijoz tasdiqladi — to'lov kutilmoqda (Payme / Uzum orqali avtomatik belgilanadi). Billz'da qoldiq bron qilinadi.
+    Mijoz tasdiqladi — to'lov kutilmoqda (Payme / Uzum orqali avtomatik belgilanadi).
   {% elif ariza.holat == "tolandi" %}
-    To'landi. Tovarni topshirgach <b>«Topshirildi — yakunlash»</b> ni bosing (Billz'da sotuv yopiladi).
+    To'landi. Tovarni topshirgach <b>«📦 Topshirildi»</b> ni bosing.
   {% endif %}
-  <div class="small mt-2">
-    Belgilar: <span class="badge badge-warning">o'zgardi</span> <span class="badge badge-success">yangi</span>
-    <span class="badge badge-danger">olib tashlandi</span> — mijoz ham shu ranglarda ko'radi.
-  </div>
+  <div class="small mt-2">Belgilar: <span class="badge badge-warning">o'zgardi</span> <span class="badge badge-success">yangi</span>
+    <span class="badge badge-danger">olib tashlandi</span> — mijoz ham shu ranglarda ko'radi.</div>
 </div>
 {% endif %}
 {% endblock %}
 {% block submit_buttons_bottom %}
-  {% if optom_tugmalar %}
-  <div class="mb-3">
-    {% for nom, matn, rang in optom_tugmalar %}
-      {% if nom == "_bekor" %}
-        <input type="text" name="bekor_sababi" class="form-control form-control-sm mb-1" placeholder="Bekor qilish sababi (mijozga ko'rinadi)">
-        <button type="submit" name="{{ nom }}" class="btn btn-block btn-outline-{{ rang }} mb-2"
-                onclick="return confirm('Arizani bekor qilasizmi?')">{{ matn }}</button>
-      {% else %}
-        <button type="submit" name="{{ nom }}" class="btn btn-block btn-{{ rang }} mb-2">{{ matn }}</button>
-      {% endif %}
-    {% endfor %}
+  <div class="optom-tugmalar">
+  {% for nom, matn, rang in optom_tugmalar %}
+    {% if nom == "_bekor" %}
+      <hr>
+      <input type="text" name="bekor_sababi" class="form-control form-control-sm mb-1" placeholder="Bekor qilish sababi (mijozga ko'rinadi)">
+      <button type="submit" name="{{ nom }}" class="btn btn-block btn-outline-{{ rang }} mb-2"
+              onclick="return confirm('Arizani bekor qilasizmi?')">{{ matn }}</button>
+    {% else %}
+      <button type="submit" name="{{ nom }}" class="btn btn-block btn-{{ rang }} mb-2">{{ matn }}</button>
+    {% endif %}
+  {% endfor %}
+  {% if not optom_tugmalar %}<p class="text-muted small">Bu ariza yakunlangan — o'zgartirib bo'lmaydi.</p>{% endif %}
+  <a href="{% url 'admin:optom_optomariza_changelist' %}" class="btn btn-block btn-light mt-2">← Arizalar ro'yxati</a>
   </div>
-  {% endif %}
-  {{ block.super }}
 {% endblock %}
