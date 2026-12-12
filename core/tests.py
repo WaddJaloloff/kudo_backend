@@ -231,3 +231,98 @@ class AdminPagesTests(TestCase):
         res = self.client.get("/admin/core/buyurtma/?holat__exact=yangi")
         self.assertEqual(res.status_code, 200)
         self.assertIn("Botda tasdiqlanmagan", res.content.decode())
+
+
+@override_settings(BILLZ_ENABLED=True, BILLZ_SECRET_TOKEN="t", BILLZ_SHOP_ID="shop1",
+                   BILLZ_PAYMENT_TYPE_ID="pay1", BILLZ_SYNC_INLINE=True, BILLZ_SOTUVNI_YOPISH=True)
+@mock.patch("core.telegram_notify.send_status_update")
+class BillzSyncTests(BaseData):
+    def setUp(self):
+        super().setUp()
+        self.m.billz_sku = "AM-1"
+        self.m.save()
+        self.calls = []
+
+        def fake(method, path, json=None, params=None, asinxron=False):
+            self.calls.append((method, path, json))
+            if path == "/v2/products":
+                return {"products": [{"id": "p-am", "sku": params["search"], "barcode": "",
+                                      "shop_measurement_values": [{"shop_id": "shop1", "active_measurement_value": 5}]}]}
+            if method == "POST" and path == "/v2/order":
+                return {"status_code": 200, "id": "ord1", "data": {"id": "ord1", "order_number": "777"}}
+            if path == "/v2/order/ord1" and method == "GET":
+                return {"order_detail": {"total_price": 700000}}
+            return {"status_code": 200}
+
+        p = mock.patch("core.billz._sorov", side_effect=fake)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def _buyurtma(self):
+        return Buyurtma.objects.create(
+            holat="qoralama",
+            mahsulotlar=[{"id": self.m.id, "variant_id": None, "nomi": "Amortizator", "soni": 2, "narx": 300000},
+                         {"id": self.moy.id, "variant_id": None, "nomi": "Moy", "soni": 1, "narx": 90000}])
+
+    def paths(self):
+        return [(m, p) for m, p, _ in self.calls if p != "/v2/products"]
+
+    def test_confirm_reserves_then_cancel_returns_stock(self, *_):
+        b = self._buyurtma()
+        self.assertEqual(self.calls, [])  # qoralama — Billz'ga hech narsa ketmaydi
+        b.holat = "yangi"
+        b.save()
+        b.refresh_from_db()
+        self.assertEqual(b.billz_holat, "band")
+        self.assertEqual(b.billz_order_id, "ord1")
+        self.assertIn("Moy", b.billz_xato)  # SKU'siz mahsulot o'tkazib yuborildi
+        self.assertEqual(self.paths(), [("POST", "/v2/order"), ("POST", "/v2/order-product/ord1"),
+                                        ("POST", "/v2/order/create_postpone")])
+        self.assertEqual(self.calls[2][2], {"product_id": "p-am", "sold_measurement_value": 2})
+
+        self.calls.clear()
+        b.holat = "qabul_qilindi"  # qayta bron qilinmaydi
+        b.save()
+        self.assertEqual(self.paths(), [])
+
+        b.holat = "bekor_qilindi"
+        b.save()
+        b.refresh_from_db()
+        self.assertEqual(b.billz_holat, "bekor")
+        self.assertEqual(self.paths(), [("POST", "/v2/order/return-postpone"), ("DELETE", "/v2/order/ord1")])
+
+    def test_delivered_closes_sale(self, *_):
+        b = self._buyurtma()
+        b.holat = "yangi"
+        b.save()
+        self.calls.clear()
+        b.holat = "yetkazildi"
+        b.save()
+        b.refresh_from_db()
+        self.assertEqual(b.billz_holat, "sotildi")
+        pay = [c for c in self.calls if c[1] == "/v2/order-payment/ord1"][0][2]
+        self.assertEqual(pay["payments"][0], {"company_payment_type_id": "pay1", "paid_amount": 700000,
+                                              "returned_amount": 0})
+
+        b.holat = "bekor_qilindi"
+        b.save()
+        b.refresh_from_db()
+        self.assertEqual(b.billz_holat, "qaytarish_kerak")
+
+    def test_billz_error_does_not_break_order(self, *_):
+        from core import billz
+        with mock.patch("core.billz._sorov", side_effect=billz.BillzXato("500")):
+            b = self._buyurtma()
+            b.holat = "yangi"
+            b.save()
+        b.refresh_from_db()
+        self.assertEqual(b.holat, "yangi")
+        self.assertEqual(b.billz_holat, "xato")
+        self.assertIn("500", b.billz_xato)
+
+    @override_settings(BILLZ_ENABLED=False)
+    def test_disabled_sends_nothing(self, *_):
+        b = self._buyurtma()
+        b.holat = "yangi"
+        b.save()
+        self.assertEqual(self.calls, [])

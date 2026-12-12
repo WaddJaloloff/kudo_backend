@@ -157,6 +157,10 @@ BILLZ_ENABLED = os.getenv("BILLZ_ENABLED", "False") == "True"
 BILLZ_SECRET_TOKEN = os.getenv("BILLZ_SECRET_TOKEN", "")
 BILLZ_SHOP_ID = os.getenv("BILLZ_SHOP_ID", "")
 BILLZ_API_URL = os.getenv("BILLZ_API_URL", "https://api-admin.billz.ai")
+BILLZ_CASHBOX_ID = os.getenv("BILLZ_CASHBOX_ID", "")
+BILLZ_PAYMENT_TYPE_ID = os.getenv("BILLZ_PAYMENT_TYPE_ID", "")
+BILLZ_SOTUVNI_YOPISH = os.getenv("BILLZ_SOTUVNI_YOPISH", "True") == "True"  # yetkazilganda sotuvni yopish
+BILLZ_BRON_KUN = int(os.getenv("BILLZ_BRON_KUN", "30"))
 
 LOGGING = {
     "version": 1,

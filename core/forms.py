@@ -99,7 +99,7 @@ class MahsulotVariantiForm(forms.ModelForm):
 
     class Meta:
         model = MahsulotVarianti
-        fields = ("avtomobil", "narx", "nomi", "tavsifi")
+        fields = ("avtomobil", "narx", "billz_sku", "nomi", "tavsifi")
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

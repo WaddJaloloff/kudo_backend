@@ -54,6 +54,10 @@ class Mahsulot(models.Model):
         "Narxi (so'm)", null=True, blank=True,
         help_text="Mashina turi varianti uchun alohida narx kiritilmasa, shu narx ishlatiladi",
     )
+    billz_sku = models.CharField(
+        "Billz SKU", max_length=100, blank=True, default="",
+        help_text="Billz'dagi tovar artikuli (SKU) yoki shtrix-kodi — buyurtmada ombor qoldig'i shu tovardan kamayadi",
+    )
     yaratilgan_vaqti = models.DateTimeField("Yaratilgan vaqti", auto_now_add=True)
 
     def __str__(self):
@@ -162,6 +166,8 @@ class MahsulotVarianti(models.Model):
     nomi = models.CharField("Nomi", max_length=200, blank=True, help_text="Bo'sh qolsa — mahsulot nomi")
     tavsifi = models.TextField("Tavsifi", blank=True, help_text="Bo'sh qolsa — mahsulot tavsifi")
     narx = models.PositiveIntegerField("Narxi (so'm)", null=True, blank=True, help_text="Bo'sh qolsa — mahsulot narxi")
+    billz_sku = models.CharField("Billz SKU", max_length=100, blank=True, default="",
+                                 help_text="Bo'sh qolsa — mahsulotning Billz SKU'si")
 
     def __str__(self):
         return f"{self.mahsulot.nomi} — {self.avtomobil.nomi}"
@@ -252,7 +258,19 @@ class Buyurtma(models.Model):
     telegram_id = models.BigIntegerField("Telegram ID", null=True, blank=True)
     telegram_username = models.CharField("Telegram username", max_length=255, blank=True, default="")
     bot_qadam = models.CharField("Bot qadami", max_length=20, blank=True, default="", editable=False)
-    billz_yuborildi = models.BooleanField("Billzga yuborildi", default=False)
+    BILLZ_CHOICES = [
+        ("", "Yuborilmagan"),
+        ("band", "Bron qilingan (qoldiq kamaygan)"),
+        ("sotildi", "Sotuv yopilgan"),
+        ("bekor", "Bron bekor qilingan (qoldiq qaytgan)"),
+        ("qaytarish_kerak", "Billz'da qo'lda qaytarish kerak"),
+        ("xato", "Xato"),
+    ]
+    billz_holat = models.CharField("Billz holati", max_length=20, choices=BILLZ_CHOICES, blank=True, default="")
+    billz_order_id = models.CharField("Billz sotuv ID", max_length=64, blank=True, default="")
+    billz_order_number = models.CharField("Billz chek raqami", max_length=32, blank=True, default="")
+    billz_xato = models.TextField("Billz xabari", blank=True, default="")
+    billz_yangilangan = models.DateTimeField("Billz yangilangan", null=True, blank=True)
 
     yaratilgan_vaqti = models.DateTimeField("Yaratilgan vaqti", auto_now_add=True)
 

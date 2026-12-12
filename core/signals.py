@@ -24,5 +24,6 @@ def _holat_ozgardi(sender, instance, created, **kwargs):
     if not created and eski and eski != instance.holat and eski != "qoralama":
         send_status_update(instance.pk, instance.holat)
 
-    if instance.tolov_holati == "tolandi" and getattr(instance, "_eski_tolov", None) != "tolandi":
-        billz.sotuvni_yubor(instance.pk)
+    # Ombor: tasdiqlanganda bron (minus), bekor qilinganda qaytarish (plus), yetkazilganda sotuv
+    if eski != instance.holat and instance.holat != "qoralama":
+        billz.holat_ozgardi(instance.pk)

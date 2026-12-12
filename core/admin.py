@@ -52,7 +52,7 @@ class MahsulotVariantiInline(admin.StackedInline):
     form = MahsulotVariantiForm
     extra = 0
     autocomplete_fields = ("avtomobil",)
-    fields = ("avtomobil", "narx", "nomi", "tavsifi", "yangi_rasmlar", "ochiriladigan_rasmlar")
+    fields = ("avtomobil", "narx", "billz_sku", "nomi", "tavsifi", "yangi_rasmlar", "ochiriladigan_rasmlar")
     # Django tugmasi: «Boshqa <verbose_name> qo'shish» -> «Boshqa mashina turi qo'shish»
     verbose_name = "mashina turi"
     verbose_name_plural = "Boshqa mashina turlari"
@@ -79,6 +79,7 @@ class MahsulotAdmin(admin.ModelAdmin):
                 'mahsulot_kategoriyasi',
                 'avtomobillar',
                 'narx',
+                'billz_sku',
                 'tavsifi',
                 'yangi_rasmlar',
                 'asosiy_rasm',
@@ -96,7 +97,7 @@ class MahsulotAdmin(admin.ModelAdmin):
         # Yangi mahsulotda hali rasm yo'q — tanlov maydonlarini yashiramiz
         if obj is None:
             return (("Asosiy mahsulot", {'fields': (
-                'nomi', 'mahsulot_kategoriyasi', 'avtomobillar', 'narx', 'tavsifi', 'yangi_rasmlar')}),)
+                'nomi', 'mahsulot_kategoriyasi', 'avtomobillar', 'narx', 'billz_sku', 'tavsifi', 'yangi_rasmlar')}),)
         return super().get_fieldsets(request, obj)
 
     def get_queryset(self, request):
@@ -179,12 +180,25 @@ class TelegramFoydalanuvchiAdmin(admin.ModelAdmin):
 # 🛒 Buyurtmalar
 @admin.register(Buyurtma)
 class BuyurtmaAdmin(admin.ModelAdmin):
-    list_display = ("id", "ism", "telefon", "telegram_username", "summa", "holat", "tolov_holati", "yaratilgan_vaqti")
-    list_filter = ("holat", "tolov_holati")
+    list_display = ("id", "ism", "telefon", "telegram_username", "summa", "holat", "tolov_holati", "billz_holat",
+                    "yaratilgan_vaqti")
+    list_filter = ("holat", "tolov_holati", "billz_holat")
     search_fields = ("ism", "telefon", "manzil", "telegram_username")
     list_editable = ("holat",)
     readonly_fields = ("yaratilgan_vaqti", "mahsulotlar_jadval", "jami_summa", "latitude", "longitude",
-                       "manzil", "telegram_id", "telegram_username", "tolov_holati", "billz_yuborildi")
+                       "manzil", "telegram_id", "telegram_username", "tolov_holati", "billz_holat", "billz_order_number",
+                       "billz_order_id", "billz_xato", "billz_yangilangan")
+    actions = ["billz_qayta_yubor"]
+
+    @admin.action(description="Billz bilan qayta sinxronlash")
+    def billz_qayta_yubor(self, request, queryset):
+        from . import billz
+        if not billz.yoqilganmi():
+            self.message_user(request, "Billz o'chiq (BILLZ_ENABLED / BILLZ_SECRET_TOKEN)", level="warning")
+            return
+        for b in queryset:
+            billz.sinxronla(b.pk)
+        self.message_user(request, f"{queryset.count()} ta buyurtma Billz bilan sinxronlandi")
     exclude = ("mahsulotlar",)
 
     def changelist_view(self, request, extra_context=None):
