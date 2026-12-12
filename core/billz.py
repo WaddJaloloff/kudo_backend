@@ -148,6 +148,38 @@ def _saqla(b, **kw):
         setattr(b, k, v)
 
 
+def _chekdagi(order_id):
+    detail = _sorov("GET", f"/v2/order/{order_id}")
+    out = {}
+    for i in (detail.get("order_detail") or {}).get("order_items") or []:
+        pid = (i.get("product") or {}).get("id")
+        if pid:
+            out[pid] = i.get("measurement_value")
+    return out
+
+
+def _pozitsiyalarni_qosh(order_id, qatorlar, urinishlar=5):
+    """Billz ketma-ket order-product hodisalaridan ba'zisini yo'qotib qo'yadi — shuning uchun
+    har biri yuborilgach chek o'qilib, tushmay qolgan pozitsiyalar qayta yuboriladi."""
+    kerak = {}
+    for product_id, soni in qatorlar:
+        kerak[product_id] = kerak.get(product_id, 0) + soni
+    yetishmaydi = dict(kerak)
+    for urinish in range(urinishlar):
+        for product_id, soni in yetishmaydi.items():
+            _sorov("POST", f"/v2/order-product/{order_id}",
+                   json={"product_id": product_id, "sold_measurement_value": soni}, asinxron=True)
+            if len(yetishmaydi) > 1:
+                time.sleep(0.5)
+        bor = _chekdagi(order_id)
+        yetishmaydi = {pid: n for pid, n in kerak.items() if bor.get(pid) != n}
+        if not yetishmaydi:
+            return
+        logger.warning("Billz: %s chekda yetishmayotgan pozitsiyalar, qayta: %s", order_id, yetishmaydi)
+        time.sleep(1 + urinish)
+    raise BillzXato(f"Billz chekiga pozitsiyalar tushmadi: {yetishmaydi}")
+
+
 def _bron(b):
     shop = dokon_id()
     qatorlar, ogohlar = [], []
@@ -175,9 +207,7 @@ def _bron(b):
     _saqla(b, billz_order_id=order_id,
            billz_order_number=str((env.get("data") or {}).get("order_number") or ""))
     try:
-        for product_id, soni in qatorlar:
-            _sorov("POST", f"/v2/order-product/{order_id}",
-                   json={"product_id": product_id, "sold_measurement_value": soni}, asinxron=True)
+        _pozitsiyalarni_qosh(order_id, qatorlar)
         # Oxirgi qo'shilgan pozitsiya bron'ga tushishi uchun chek avval sinxron qayta hisoblanadi
         # (aks holda create_postpone oxirgi order-product hodisasidan oldin ishlab ketadi)
         _sorov("POST", f"/v1/recalculate-order-bill/{order_id}")

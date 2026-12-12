@@ -251,7 +251,8 @@ class BillzSyncTests(BaseData):
             if method == "POST" and path == "/v2/order":
                 return {"status_code": 200, "id": "ord1", "data": {"id": "ord1", "order_number": "777"}}
             if path == "/v2/order/ord1" and method == "GET":
-                return {"order_detail": {"total_price": 700000}}
+                return {"order_detail": {"total_price": 700000,
+                                         "order_items": [{"product": {"id": "p-am"}, "measurement_value": 2}]}}
             return {"status_code": 200}
 
         p = mock.patch("core.billz._sorov", side_effect=fake)
@@ -277,7 +278,7 @@ class BillzSyncTests(BaseData):
         self.assertEqual(b.billz_order_id, "ord1")
         self.assertIn("Moy", b.billz_xato)  # SKU'siz mahsulot o'tkazib yuborildi
         self.assertEqual(self.paths(), [("POST", "/v2/order"), ("POST", "/v2/order-product/ord1"),
-                                        ("POST", "/v1/recalculate-order-bill/ord1"),
+                                        ("GET", "/v2/order/ord1"), ("POST", "/v1/recalculate-order-bill/ord1"),
                                         ("POST", "/v2/order/create_postpone")])
         self.assertEqual(self.calls[2][2], {"product_id": "p-am", "sold_measurement_value": 2})
 
@@ -327,3 +328,14 @@ class BillzSyncTests(BaseData):
         b.holat = "yangi"
         b.save()
         self.assertEqual(self.calls, [])
+
+    def test_lost_position_is_resent(self, *_):
+        from core import billz
+        javoblar = [{"p-am": 2}, {"p-am": 2, "p-moy": 1}]
+        with mock.patch("core.billz._chekdagi", side_effect=lambda oid: javoblar.pop(0)), \
+                mock.patch("core.billz.time.sleep"):
+            billz._pozitsiyalarni_qosh("ord1", [("p-am", 2), ("p-moy", 1)])
+        adds = [c[2] for c in self.calls if c[1] == "/v2/order-product/ord1"]
+        self.assertEqual(adds, [{"product_id": "p-am", "sold_measurement_value": 2},
+                                {"product_id": "p-moy", "sold_measurement_value": 1},
+                                {"product_id": "p-moy", "sold_measurement_value": 1}])
