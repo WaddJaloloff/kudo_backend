@@ -277,6 +277,7 @@ class BillzSyncTests(BaseData):
         self.assertEqual(b.billz_order_id, "ord1")
         self.assertIn("Moy", b.billz_xato)  # SKU'siz mahsulot o'tkazib yuborildi
         self.assertEqual(self.paths(), [("POST", "/v2/order"), ("POST", "/v2/order-product/ord1"),
+                                        ("POST", "/v1/recalculate-order-bill/ord1"),
                                         ("POST", "/v2/order/create_postpone")])
         self.assertEqual(self.calls[2][2], {"product_id": "p-am", "sold_measurement_value": 2})
 

@@ -178,6 +178,9 @@ def _bron(b):
         for product_id, soni in qatorlar:
             _sorov("POST", f"/v2/order-product/{order_id}",
                    json={"product_id": product_id, "sold_measurement_value": soni}, asinxron=True)
+        # Oxirgi qo'shilgan pozitsiya bron'ga tushishi uchun chek avval sinxron qayta hisoblanadi
+        # (aks holda create_postpone oxirgi order-product hodisasidan oldin ishlab ketadi)
+        _sorov("POST", f"/v1/recalculate-order-bill/{order_id}")
         kun = int(getattr(settings, "BILLZ_BRON_KUN", 30))
         muddat = (timezone.now() + timedelta(days=kun)).strftime("%Y-%m-%d %H:%M:%S")
         _sorov("POST", "/v2/order/create_postpone", asinxron=True,
