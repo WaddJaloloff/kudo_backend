@@ -227,8 +227,7 @@ class OptomArizaAdmin(admin.ModelAdmin):
     change_list_template = "admin/optom/optomariza/change_list.html"
     change_form_template = "admin/optom/optomariza/change_form.html"
     fieldsets = (
-        (None, {"fields": ("mijoz", "holat_belgi", "mijoz_izohi", "admin_izohi", "hisob")}),
-        ("Tarix", {"fields": ("tarix_jadval",)}),
+        (None, {"fields": ("mijoz", "holat_belgi", "mijoz_izohi", "admin_izohi", "hisob", "tarix_jadval")}),
         ("To'lov va Billz", {"classes": ("collapse",), "fields": (
             "tolov_usuli", "tolangan_vaqti", "billz_holat", "billz_order_number", "billz_xato")}),
     )
@@ -238,6 +237,9 @@ class OptomArizaAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request):
         return False  # arizani faqat mijoz yaratadi
+
+    def has_delete_permission(self, request, obj=None):
+        return False  # o'chirish o'rniga «bekor qilish» (tarix va Billz saqlanadi)
 
     def get_readonly_fields(self, request, obj=None):
         ro = list(self.readonly_fields)
