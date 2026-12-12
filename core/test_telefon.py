@@ -31,3 +31,22 @@ class BotXaritaSahifasi(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, "Shu joyni tanlash")
         self.assertNotIn("X-Frame-Options", r.headers)
+
+
+class ManzilMatniTests(SimpleTestCase):
+    def test_toshkent(self):
+        from .geokod import manzil_matni
+        a = {'house_number': '1', 'locality': 'Chilonzor 9 kvartal', 'neighbourhood': 'Chilonzor-9',
+             'suburb': 'Chilonzor', 'district': 'Chilonzor Tumani', 'city': 'Toshkent', 'country': 'Oʻzbekiston'}
+        self.assertEqual(manzil_matni(a), "Toshkent, Chilonzor tumani, Chilonzor 9 kvartal, 1-uy")
+
+    def test_samarqand_moljal_bilan(self):
+        from .geokod import manzil_matni
+        a = {'amenity': 'Ipak Yoli banki', 'house_number': '18', 'road': "Amir Temur ko'chasi",
+             'neighbourhood': 'Ko‘ksaroy mahallasi', 'city': 'Samarqand shahri', 'state': 'Samarqand viloyati'}
+        self.assertEqual(manzil_matni(a), "Samarqand shahri, Ko‘ksaroy mahallasi, Amir Temur ko'chasi, "
+                                          "18-uy, Ipak Yoli banki yonida")
+
+    def test_bosh(self):
+        from .geokod import manzil_matni
+        self.assertEqual(manzil_matni(None), "")

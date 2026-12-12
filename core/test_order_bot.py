@@ -34,9 +34,12 @@ class OrderBotTests(TestCase):
         self.yuborildi = []
         p = mock.patch.multiple(self.ob.bot,
                                 send_message=mock.Mock(side_effect=lambda c, t, **k: self.yuborildi.append(t)),
-                                send_location=mock.Mock())
+                                send_location=mock.Mock(), send_chat_action=mock.Mock())
         p.start()
         self.addCleanup(p.stop)
+        g = mock.patch.object(self.ob, "manzil_nomi", return_value="Toshkent, Chilonzor tumani, 1-uy")
+        self.geokod = g.start()
+        self.addCleanup(g.stop)
         self.b = Buyurtma.objects.create(holat="qoralama", telegram_id=TG_ID, bot_qadam="telefon", token="t1")
 
     def qadam(self):
@@ -70,10 +73,19 @@ class OrderBotTests(TestCase):
         d = SimpleNamespace(data=json.dumps({"lat": 41.31, "lon": 69.28}))
         self.ob.web_app_data(xabar("web_app_data", web_app_data=d))
         self.assertEqual(self.qadam(), "manzil_ok")
-        self.ob.bot.send_location.assert_called_once_with(TG_ID, 41.31, 69.28)
-        self.ob.text(xabar(text="12-uy, maktab yonida"))
+        self.ob.bot.send_location.assert_not_called()
+        self.geokod.assert_called_once_with(41.31, 69.28)
+        self.assertIn("Toshkent, Chilonzor tumani, 1-uy", self.yuborildi[-1])
+        self.ob.text(xabar(text="5-xonadon, maktab yonida"))
         self.assertEqual(self.qadam(), "tasdiq")
-        self.assertEqual((self.b.latitude, self.b.manzil), (41.31, "12-uy, maktab yonida"))
+        self.assertEqual((self.b.latitude, self.b.manzil),
+                         (41.31, "Toshkent, Chilonzor tumani, 1-uy, 5-xonadon, maktab yonida"))
+
+    def test_manzil_topilmasa(self):
+        Buyurtma.objects.filter(pk=self.b.pk).update(bot_qadam="manzil")
+        self.geokod.return_value = ""
+        self.ob.location(xabar("location", location=SimpleNamespace(latitude=40.1, longitude=65.3)))
+        self.assertIn("Joylashuvingiz qabul qilindi", self.yuborildi[-1])
 
     def test_hozirgi_joy_ha_va_boshqa_joy(self):
         Buyurtma.objects.filter(pk=self.b.pk).update(bot_qadam="manzil")
@@ -84,7 +96,8 @@ class OrderBotTests(TestCase):
         self.ob.location(xabar("location", location=SimpleNamespace(latitude=40.2, longitude=65.4)))
         self.ob.text(xabar(text=self.ob.HA_SHU_JOY))
         self.assertEqual(self.qadam(), "tasdiq")
-        self.assertEqual((self.b.latitude, self.b.longitude), (40.2, 65.4))
+        self.assertEqual((self.b.latitude, self.b.longitude, self.b.manzil),
+                         (40.2, 65.4, "Toshkent, Chilonzor tumani, 1-uy"))
 
     def test_yozma_manzil(self):
         Buyurtma.objects.filter(pk=self.b.pk).update(bot_qadam="manzil")

@@ -1,7 +1,7 @@
 """@KudoBuyurtmalarBot — saytdagi savatni Telegramda rasmiylashtirish.
 
 Oqim: sayt -> t.me/KudoBuyurtmalarBot?start=o_<token> -> raqam (tugma yoki yozib) -> manzil
-(hozirgi joy / xaritadan Web App / oldingi / yozma; nuqta xaritada qaytarib tasdiqlatiladi) -> tasdiqlash -> admin guruhiga xabar -> (Payme yoqilgan bo'lsa) to'lov havolasi.
+(hozirgi joy / xaritadan Web App / oldingi / yozma; nuqta manzil matniga aylantirilib tasdiqlatiladi) -> tasdiqlash -> admin guruhiga xabar -> (Payme yoqilgan bo'lsa) to'lov havolasi.
 Holat o'zgarishlari va rassilka ham shu bot orqali yuboriladi.
 
 Ishga tushirish: python bot/order_bot.py   (systemd: kudo_order_bot)
@@ -26,6 +26,7 @@ from django.db import close_old_connections  # noqa: E402
 
 from core import payme  # noqa: E402
 from core.models import BotMijoz, Buyurtma  # noqa: E402
+from core.geokod import manzil_nomi  # noqa: E402
 from core.pricing import som  # noqa: E402
 from core.telefon import NAMUNA, uz_telefon  # noqa: E402
 from core.telegram_notify import buyurtma_matni, send_order_notification  # noqa: E402
@@ -137,29 +138,38 @@ def manzil_sora(chat_id, mijoz=None):
     bot.send_message(chat_id, matn, reply_markup=kb)
 
 
-def joy_tasdiqla(chat_id, lat, lon):
-    """Tanlangan nuqtani xaritada qaytarib ko'rsatamiz — odam to'g'ri joyni tanlaganiga ishonch hosil qilsin."""
+def joy_tasdiqla(chat_id, manzil):
+    """Tanlangan joyni matn bilan qaytarib ko'rsatamiz — odam to'g'ri joyni tanlaganiga ishonch hosil qilsin."""
     kb = types.ReplyKeyboardMarkup(resize_keyboard=True)
     kb.add(types.KeyboardButton(HA_SHU_JOY))
     kb.add(types.KeyboardButton(BOSHQA_JOY))
-    bot.send_location(chat_id, lat, lon)
+    if manzil:
+        boshi = f"📍 <b>Manzilingiz:</b>\n{html.escape(manzil)}\n\n<b>To'g'rimi?</b>"
+    else:
+        boshi = "📍 <b>Joylashuvingiz qabul qilindi.</b>"
     bot.send_message(
         chat_id,
-        "☝️ <b>Shu joy to'g'rimi?</b>\n\n"
+        f"{boshi}\n\n"
         "To'g'ri bo'lsa — <b>✅ Ha, shu joy</b> tugmasini bosing.\n\n"
-        "Xohlasangiz, uy raqami yoki mo'ljalni yozib yuboring\n"
+        "Xohlasangiz, uy raqami, xonadon yoki mo'ljalni yozib yuboring\n"
         "(masalan: <i>12-uy, 5-xonadon, maktab yonida</i>).",
         reply_markup=kb,
     )
 
 
 def _nuqta_qabul(message, b, lat, lon, manzil=""):
-    """Xaritadagi nuqta keldi (hozirgi joy, 📎 Joylashuv yoki Web App) — tasdiqlatamiz."""
+    """Xaritadagi nuqta keldi (hozirgi joy, 📎 Joylashuv yoki Web App) — manzil matnini topib, tasdiqlatamiz."""
+    if not manzil:
+        try:
+            bot.send_chat_action(message.chat.id, "find_location")
+        except ApiTelegramException:
+            pass
+        manzil = manzil_nomi(lat, lon)
     b.latitude, b.longitude = lat, lon
     b.manzil = (manzil or "")[:500]
     b.bot_qadam = "manzil_ok"
     b.save(update_fields=["latitude", "longitude", "manzil", "bot_qadam"])
-    joy_tasdiqla(message.chat.id, lat, lon)
+    joy_tasdiqla(message.chat.id, b.manzil)
 
 
 def _manzil_saqla(message, b, lat=None, lon=None, manzil=""):
