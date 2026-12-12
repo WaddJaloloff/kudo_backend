@@ -13,6 +13,9 @@ from rest_framework.throttling import SimpleRateThrottle
 from .models import OptomMijoz
 
 
+CHEKLANGAN = "Kirishingiz cheklangan. KUDO menejeriga murojaat qiling."
+
+
 class OptomFoydalanuvchi:
     """DRF uchun `request.user` o'rnida: mijozni o'rab turadi."""
 
@@ -28,9 +31,11 @@ class TokenAuth(authentication.BaseAuthentication):
         token = (request.META.get("HTTP_X_OPTOM_TOKEN") or "").strip()
         if not token:
             return None
-        mijoz = OptomMijoz.objects.filter(token=token, faol=True).first()
+        mijoz = OptomMijoz.objects.filter(token=token).first()
         if not mijoz:
-            raise exceptions.AuthenticationFailed("Token noto'g'ri yoki o'chirilgan")
+            raise exceptions.AuthenticationFailed("Kod noto'g'ri. Iltimos, tekshirib qayta kiriting.")
+        if not mijoz.faol:
+            raise exceptions.AuthenticationFailed(CHEKLANGAN)
         return OptomFoydalanuvchi(mijoz), token
 
     def authenticate_header(self, request):

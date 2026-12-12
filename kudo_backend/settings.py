@@ -167,7 +167,8 @@ BILLZ_BRON_KUN = int(os.getenv("BILLZ_BRON_KUN", "30"))
 OPTOM_BOT_TOKEN = os.getenv("OPTOM_BOT_TOKEN", "")          # bo'sh bo'lsa ORDER_BOT_TOKEN ishlatiladi
 OPTOM_BOT_USERNAME = os.getenv("OPTOM_BOT_USERNAME", "")
 OPTOM_WEBAPP_URL = os.getenv("OPTOM_WEBAPP_URL", "")        # bo'sh bo'lsa SITE_URL + /optom
-OPTOM_ADMIN_CHAT_ID = os.getenv("OPTOM_ADMIN_CHAT_ID", "")  # bo'sh bo'lsa TELEGRAM_CHAT_ID
+OPTOM_ADMIN_CHAT_ID = os.getenv("OPTOM_ADMIN_CHAT_ID", "")  # tasdiqlovchi admin Telegram ID(lar)i, vergul bilan
+OPTOM_ADMIN_URL = os.getenv("OPTOM_ADMIN_URL", "")          # admin panel domeni (bo'sh bo'lsa SITE_URL)
 OPTOM_PAYME_MERCHANT_ID = os.getenv("OPTOM_PAYME_MERCHANT_ID", "")
 OPTOM_PAYME_KEY = os.getenv("OPTOM_PAYME_KEY", "")
 OPTOM_PAYME_TEST = os.getenv("OPTOM_PAYME_TEST", "True") == "True"

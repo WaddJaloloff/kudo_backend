@@ -3,7 +3,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import tolov, xizmat
-from .auth import KirishThrottle, MijozKerak, TokenAuth, kirish_qayd
+from .auth import CHEKLANGAN, KirishThrottle, MijozKerak, TokenAuth, kirish_qayd
 from .models import OptomAriza, OptomChegirma, OptomMahsulot, OptomMijoz, chegirma_foizi
 
 
@@ -41,9 +41,9 @@ class KirishView(APIView):
 
     def post(self, request):
         token = str(request.data.get("token") or "").strip()
-        mijoz = OptomMijoz.objects.filter(token=token, faol=True).first() if token else None
-        if not mijoz:
-            return Response({"detail": "Token noto'g'ri. Iltimos, tekshirib qayta kiriting."},
+        mijoz = OptomMijoz.objects.filter(token=token).first() if token else None
+        if not mijoz or not mijoz.faol:
+            return Response({"detail": CHEKLANGAN if mijoz else "Kod noto'g'ri. Iltimos, tekshirib qayta kiriting."},
                             status=status.HTTP_401_UNAUTHORIZED)
         kirish_qayd(mijoz, str(request.data.get("init_data") or ""), xizmat.optom_bot_token())
         return Response({"mijoz": _mijoz_json(mijoz)})

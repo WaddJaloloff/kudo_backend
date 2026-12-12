@@ -62,6 +62,14 @@ class TokenTests(Asos):
         self.mijoz.save()
         self.assertEqual(self.c.post("/api/optom/kirish/", {"token": self.mijoz.token}, format="json").status_code, 401)
 
+    def test_faolsizlantirilgan_mijoz_darhol_chiqariladi(self):
+        self.auth()
+        self.assertEqual(self.c.get("/api/optom/katalog/").status_code, 200)
+        OptomMijoz.objects.filter(pk=self.mijoz.pk).update(faol=False)
+        r = self.c.get("/api/optom/katalog/")
+        self.assertEqual(r.status_code, 401)
+        self.assertIn("cheklangan", r.json()["detail"])
+
     def test_tokensiz_katalog_yopiq(self):
         self.assertIn(self.c.get("/api/optom/katalog/").status_code, (401, 403))
         self.c.credentials(HTTP_X_OPTOM_TOKEN="notogri")

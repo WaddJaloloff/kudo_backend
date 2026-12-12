@@ -51,10 +51,19 @@ def webapp_url():
     return getattr(settings, "OPTOM_WEBAPP_URL", "") or settings.SITE_URL.rstrip("/") + "/optom"
 
 
-def adminga(matn):
-    chat = getattr(settings, "OPTOM_ADMIN_CHAT_ID", "") or getattr(settings, "TELEGRAM_CHAT_ID", "")
-    admin_url = settings.SITE_URL.rstrip("/") + "/admin/optom/optomariza/"
-    _yubor(getattr(settings, "ORDER_BOT_TOKEN", ""), chat, f"🏬 <b>OPTOM</b>\n{matn}\n\n{admin_url}")
+def admin_url(ariza_id=None):
+    base = (getattr(settings, "OPTOM_ADMIN_URL", "") or settings.SITE_URL).rstrip("/")
+    return f"{base}/admin/optom/optomariza/" + (f"{ariza_id}/change/" if ariza_id else "")
+
+
+def adminga(matn, ariza_id=None):
+    """Tasdiqlovchi admin(lar)ga: OPTOM_ADMIN_CHAT_ID (vergul bilan bir nechta; foydalanuvchi ID yoki guruh).
+    Optom bot orqali yuboriladi — admin botda bir marta /start bosgan bo'lishi kerak."""
+    chatlar = [c.strip() for c in (getattr(settings, "OPTOM_ADMIN_CHAT_ID", "")
+                                   or getattr(settings, "TELEGRAM_CHAT_ID", "")).split(",") if c.strip()]
+    tugma = {"text": "📋 Admin panelda ochish", "url": admin_url(ariza_id)}
+    for chat in chatlar:
+        _yubor(optom_bot_token(), chat, f"🏬 <b>OPTOM</b>\n{matn}", tugma)
 
 
 def mijozga(ariza, matn):
@@ -117,7 +126,7 @@ def ariza_yarat(mijoz, qatorlar, izoh=""):
         f"🆕 Yangi ariza #{ariza.id}\n👤 {html.escape(mijoz.ism)}\n"
         f"📦 {len(birlashgan)} xil mahsulot\n💰 {som(ariza.jami)}"
         + (f" ({ariza.chegirma_foiz}% chegirma bilan)" if ariza.chegirma_foiz else "")
-        + (f"\n💬 {html.escape(izoh)}" if izoh else "")))
+        + (f"\n💬 {html.escape(izoh)}" if izoh else ""), ariza.id))
     return ariza
 
 
@@ -128,7 +137,7 @@ def tasdiqlash(ariza, izoh=""):
     _holat(ariza, A.TASDIQLANDI, tasdiqlangan_vaqti=timezone.now())
     _t(ariza, "mijoz", "Tasdiqladi" + (f": {izoh}" if izoh else ""))
     transaction.on_commit(lambda: (
-        adminga(f"✅ Mijoz arizani tasdiqladi #{ariza.id}\n👤 {html.escape(ariza.mijoz.ism)}\n💰 {som(ariza.jami)}"),
+        adminga(f"✅ Mijoz arizani tasdiqladi #{ariza.id}\n👤 {html.escape(ariza.mijoz.ism)}\n💰 {som(ariza.jami)}", ariza.id),
         billz.fonda(billz_sinxronla, ariza.pk, kalit=f"optom-{ariza.pk}"),
     ))
     return ariza
@@ -145,7 +154,7 @@ def qaytarish(ariza, izoh):
     _holat(ariza, A.QAYTARILDI)
     _t(ariza, "mijoz", f"Rozi emas: {izoh}")
     transaction.on_commit(lambda: adminga(
-        f"↩️ Mijoz arizani qaytardi #{ariza.id}\n👤 {html.escape(ariza.mijoz.ism)}\n💬 {html.escape(izoh)}"))
+        f"↩️ Mijoz arizani qaytardi #{ariza.id}\n👤 {html.escape(ariza.mijoz.ism)}\n💬 {html.escape(izoh)}", ariza.id))
     return ariza
 
 

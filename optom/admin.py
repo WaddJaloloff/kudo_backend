@@ -31,9 +31,10 @@ def _rasm(f, h=48):
 @admin.register(OptomMijoz)
 class OptomMijozAdmin(admin.ModelAdmin):
     list_display = ("ism", "telefon", "token_qisqa", "faol", "arizalar_soni", "telegram_username", "oxirgi_kirish")
+    list_editable = ("faol",)
     list_filter = ("faol",)
     search_fields = ("ism", "telefon", "telegram_username")
-    actions = ["token_yangilash"]
+    actions = ["faolsizlantirish", "faollashtirish", "token_yangilash"]
 
     def get_fields(self, request, obj=None):
         if obj is None:
@@ -75,6 +76,16 @@ class OptomMijozAdmin(admin.ModelAdmin):
             f"«{obj.ism}» yaratildi. Token: <b style='font-family:monospace;font-size:16px'>{obj.token}</b> "
             f"— uni mijozga bering."), messages.SUCCESS)
         return HttpResponseRedirect(reverse("admin:optom_optommijoz_change", args=[obj.pk]))
+
+    @admin.action(description="🚫 Faolsizlantirish (kira olmaydi)")
+    def faolsizlantirish(self, request, queryset):
+        n = queryset.update(faol=False)
+        self.message_user(request, f"{n} ta mijozning kirishi cheklandi — ochiq oynasi ham darhol yopiladi")
+
+    @admin.action(description="✅ Faollashtirish")
+    def faollashtirish(self, request, queryset):
+        n = queryset.update(faol=True)
+        self.message_user(request, f"{n} ta mijoz yana kira oladi")
 
     @admin.action(description="Yangi token berish (eskisi ishlamay qoladi)")
     def token_yangilash(self, request, queryset):

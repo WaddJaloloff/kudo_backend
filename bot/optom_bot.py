@@ -31,6 +31,20 @@ if not TOKEN:
 
 bot = telebot.TeleBot(TOKEN, parse_mode="HTML")
 TUGMA = "🛒 Optom do'kon"
+STIKER_FAYL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "optom_salom.webp")
+_stiker_id = {"id": None}  # birinchi yuborilgandan keyin Telegram file_id qayta ishlatiladi
+
+
+def stiker_yubor(chat_id):
+    try:
+        if _stiker_id["id"]:
+            bot.send_sticker(chat_id, _stiker_id["id"])
+            return
+        with open(STIKER_FAYL, "rb") as f:
+            msg = bot.send_sticker(chat_id, f)
+        _stiker_id["id"] = msg.sticker.file_id
+    except Exception as exc:  # noqa: BLE001 — stiker bo'lmasa ham salom matni ketadi
+        log.warning("Stiker yuborilmadi: %s", exc)
 
 
 def klaviatura():
@@ -41,9 +55,10 @@ def klaviatura():
 
 @bot.message_handler(commands=["start", "help"], chat_types=["private"])
 def start(m):
+    stiker_yubor(m.chat.id)
     bot.send_message(
         m.chat.id,
-        "Assalomu alaykum! Bu <b>KUDO optom</b> do'koni.\n\n"
+        "Bu <b>KUDO optom</b> do'koni.\n\n"
         f"1️⃣ Pastdagi <b>«{TUGMA}»</b> tugmasini bosing.\n"
         "2️⃣ Sizga berilgan <b>kodni</b> kiriting (bir marta).\n"
         "3️⃣ Kerakli mahsulotlar sonini yozing va <b>«Ariza yuborish»</b> ni bosing.\n\n"

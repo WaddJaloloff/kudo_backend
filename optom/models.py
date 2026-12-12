@@ -33,7 +33,8 @@ class OptomMijoz(models.Model):
     telefon = models.CharField("Telefon", max_length=20, blank=True, default="")
     izoh = models.TextField("Ichki izoh", blank=True, default="", help_text="Faqat adminlar ko'radi")
     token = models.CharField("Kirish tokeni", max_length=40, unique=True, editable=False)
-    faol = models.BooleanField("Faol", default=True, help_text="O'chirilsa — token bilan kira olmaydi")
+    faol = models.BooleanField("Faol (kira oladi)", default=True,
+                               help_text="Belgini olib tashlasangiz — mijoz token bilan kira olmaydi, ochiq oynasi ham yopiladi")
     telegram_id = models.BigIntegerField("Telegram ID", null=True, blank=True, editable=False)
     telegram_username = models.CharField("Telegram", max_length=255, blank=True, default="", editable=False)
     oxirgi_kirish = models.DateTimeField("Oxirgi kirish", null=True, blank=True, editable=False)
