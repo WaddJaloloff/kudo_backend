@@ -1,0 +1,40 @@
+{% extends "admin/change_form.html" %}
+{% block form_top %}
+{% if ariza %}
+<div class="alert {% if ariza.tahrirlanadimi %}alert-warning{% else %}alert-light border{% endif %} mb-3" style="font-size:15px">
+  {% if ariza.holat == "yangi" or ariza.holat == "korilmoqda" %}
+    <b>Nima qilish kerak:</b> miqdor yoki narxni o'zgartiring (0 = olib tashlash), kerak bo'lsa «Yana qo'shish» orqali
+    yangi mahsulot taklif qiling, mijozga izoh yozing va <b>«Saqlash va mijozga yuborish»</b> ni bosing.
+    O'zgartirmasangiz ham yuboring — mijoz tasdiqlaydi.
+  {% elif ariza.holat == "qaytarildi" %}
+    <b>Mijoz rozi bo'lmadi.</b> Tarixdagi izohini o'qing, arizani to'g'rilab qayta yuboring.
+  {% elif ariza.holat == "mijozda" %}
+    Ariza mijozga yuborilgan — u tasdiqlashini kutyapmiz. O'zgartirish uchun mijoz qaytarishi kerak.
+  {% elif ariza.holat == "tasdiqlandi" %}
+    Mijoz tasdiqladi — to'lov kutilmoqda (Payme / Uzum orqali avtomatik belgilanadi). Billz'da qoldiq bron qilinadi.
+  {% elif ariza.holat == "tolandi" %}
+    To'landi. Tovarni topshirgach <b>«Topshirildi — yakunlash»</b> ni bosing (Billz'da sotuv yopiladi).
+  {% endif %}
+  <div class="small mt-2">
+    Belgilar: <span class="badge badge-warning">o'zgardi</span> <span class="badge badge-success">yangi</span>
+    <span class="badge badge-danger">olib tashlandi</span> — mijoz ham shu ranglarda ko'radi.
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+{% block submit_buttons_bottom %}
+  {% if optom_tugmalar %}
+  <div class="mb-3">
+    {% for nom, matn, rang in optom_tugmalar %}
+      {% if nom == "_bekor" %}
+        <input type="text" name="bekor_sababi" class="form-control form-control-sm mb-1" placeholder="Bekor qilish sababi (mijozga ko'rinadi)">
+        <button type="submit" name="{{ nom }}" class="btn btn-block btn-outline-{{ rang }} mb-2"
+                onclick="return confirm('Arizani bekor qilasizmi?')">{{ matn }}</button>
+      {% else %}
+        <button type="submit" name="{{ nom }}" class="btn btn-block btn-{{ rang }} mb-2">{{ matn }}</button>
+      {% endif %}
+    {% endfor %}
+  </div>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}

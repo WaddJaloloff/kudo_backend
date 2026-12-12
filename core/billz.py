@@ -140,10 +140,9 @@ def qator_sku(q):
 
 # ── Amallar ──────────────────────────────────────────────────────────
 def _saqla(b, **kw):
-    from .models import Buyurtma
-
+    """Billz maydonlarini saqlaydi. `b` — Buyurtma yoki billz_* maydonlari bor boshqa model (OptomAriza)."""
     kw.setdefault("billz_yangilangan", timezone.now())
-    Buyurtma.objects.filter(pk=b.pk).update(**kw)
+    type(b).objects.filter(pk=b.pk).update(**kw)
     for k, v in kw.items():
         setattr(b, k, v)
 
@@ -180,11 +179,22 @@ def _pozitsiyalarni_qosh(order_id, qatorlar, urinishlar=5):
     raise BillzXato(f"Billz chekiga pozitsiyalar tushmadi: {yetishmaydi}")
 
 
+def _izoh(b):
+    return getattr(b, "billz_izoh", None) or f"Kudo buyurtma #{b.id}"
+
+
+def _qatorlar(b):
+    """[{"nomi", "soni", "sku"}] — model o'zi bersa (billz_qatorlar), aks holda Buyurtma JSON'idan."""
+    if hasattr(b, "billz_qatorlar"):
+        return b.billz_qatorlar()
+    return [{"nomi": q.get("nomi"), "soni": q.get("soni"), "sku": qator_sku(q)} for q in b.mahsulotlar or []]
+
+
 def _bron(b):
     shop = dokon_id()
     qatorlar, ogohlar = [], []
-    for q in b.mahsulotlar or []:
-        sku = qator_sku(q)
+    for q in _qatorlar(b):
+        sku = (q.get("sku") or "").strip()
         if not sku:
             ogohlar.append(f"«{q.get('nomi')}» uchun Billz SKU yo'q")
             continue
@@ -214,7 +224,7 @@ def _bron(b):
         kun = int(getattr(settings, "BILLZ_BRON_KUN", 30))
         muddat = (timezone.now() + timedelta(days=kun)).strftime("%Y-%m-%d %H:%M:%S")
         _sorov("POST", "/v2/order/create_postpone", asinxron=True,
-               json={"order_id": order_id, "time": muddat, "comment": f"Kudo buyurtma #{b.id}"})
+               json={"order_id": order_id, "time": muddat, "comment": _izoh(b)})
     except Exception:
         try:
             _sorov("DELETE", f"/v2/order/{order_id}", asinxron=True)
@@ -245,7 +255,7 @@ def _sot(b):
     detail = _sorov("GET", f"/v2/order/{b.billz_order_id}")
     jami = (detail.get("order_detail") or {}).get("total_price") or 0
     body = {"payments": [{"company_payment_type_id": tolov_id, "paid_amount": jami, "returned_amount": 0}],
-            "comment": f"Kudo buyurtma #{b.id}"}
+            "comment": _izoh(b)}
     if getattr(settings, "BILLZ_CASHBOX_ID", ""):
         body["cashbox_id"] = settings.BILLZ_CASHBOX_ID
     _sorov("POST", f"/v2/order-payment/{b.billz_order_id}", json=body)
@@ -281,10 +291,10 @@ def sinxronla(buyurtma_id):
         _saqla(b, billz_holat=holat, billz_xato=str(exc)[:1000])
 
 
-def _ishga_tushir(buyurtma_id):
+def _ishga_tushir(kalit, fn, obj_id):
     try:
-        with _lock_buyurtma(buyurtma_id):
-            sinxronla(buyurtma_id)
+        with _lock_buyurtma(kalit):
+            fn(obj_id)
     finally:
         close_old_connections()
 
@@ -292,16 +302,21 @@ def _ishga_tushir(buyurtma_id):
 _buyurtma_locklar = {}
 
 
-def _lock_buyurtma(buyurtma_id):
+def _lock_buyurtma(kalit):
     with _lock:
-        return _buyurtma_locklar.setdefault(buyurtma_id, threading.Lock())
+        return _buyurtma_locklar.setdefault(kalit, threading.Lock())
+
+
+def fonda(fn, obj_id, kalit=None):
+    """fn(obj_id) ni fon oqimida (bir obyekt uchun ketma-ket) ishga tushiradi. Billz o'chiq bo'lsa — hech narsa."""
+    if not yoqilganmi():
+        return
+    if getattr(settings, "BILLZ_SYNC_INLINE", False):  # testlar uchun
+        fn(obj_id)
+        return
+    threading.Thread(target=_ishga_tushir, args=(kalit or obj_id, fn, obj_id), daemon=True).start()
 
 
 def holat_ozgardi(buyurtma_id):
     """Signal chaqiradi: fon oqimida Billz bilan sinxronlaydi."""
-    if not yoqilganmi():
-        return
-    if getattr(settings, "BILLZ_SYNC_INLINE", False):  # testlar uchun
-        sinxronla(buyurtma_id)
-        return
-    threading.Thread(target=_ishga_tushir, args=(buyurtma_id,), daemon=True).start()
+    fonda(sinxronla, buyurtma_id)

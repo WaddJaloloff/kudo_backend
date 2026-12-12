@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     'rest_framework',
     'corsheaders',
     'core',
+    'optom',
 ]
 
 
@@ -162,11 +163,27 @@ BILLZ_PAYMENT_TYPE_ID = os.getenv("BILLZ_PAYMENT_TYPE_ID", "")
 BILLZ_SOTUVNI_YOPISH = os.getenv("BILLZ_SOTUVNI_YOPISH", "True") == "True"  # yetkazilganda sotuvni yopish
 BILLZ_BRON_KUN = int(os.getenv("BILLZ_BRON_KUN", "30"))
 
+# ── Optom (ulgurji) do'kon — docs/OPTOM.md ─────────────────────────
+OPTOM_BOT_TOKEN = os.getenv("OPTOM_BOT_TOKEN", "")          # bo'sh bo'lsa ORDER_BOT_TOKEN ishlatiladi
+OPTOM_BOT_USERNAME = os.getenv("OPTOM_BOT_USERNAME", "")
+OPTOM_WEBAPP_URL = os.getenv("OPTOM_WEBAPP_URL", "")        # bo'sh bo'lsa SITE_URL + /optom
+OPTOM_ADMIN_CHAT_ID = os.getenv("OPTOM_ADMIN_CHAT_ID", "")  # bo'sh bo'lsa TELEGRAM_CHAT_ID
+OPTOM_PAYME_MERCHANT_ID = os.getenv("OPTOM_PAYME_MERCHANT_ID", "")
+OPTOM_PAYME_KEY = os.getenv("OPTOM_PAYME_KEY", "")
+OPTOM_PAYME_TEST = os.getenv("OPTOM_PAYME_TEST", "True") == "True"
+OPTOM_PAYME_ACCOUNT = os.getenv("OPTOM_PAYME_ACCOUNT", "ariza_id")
+OPTOM_UZUM_SERVICE_ID = os.getenv("OPTOM_UZUM_SERVICE_ID", "")
+OPTOM_UZUM_LOGIN = os.getenv("OPTOM_UZUM_LOGIN", "")
+OPTOM_UZUM_PASSWORD = os.getenv("OPTOM_UZUM_PASSWORD", "")
+OPTOM_UZUM_ACCOUNT = os.getenv("OPTOM_UZUM_ACCOUNT", "ariza_id")
+OPTOM_UZUM_TOLOV_URL = os.getenv("OPTOM_UZUM_TOLOV_URL", "")  # {ariza_id} {summa} {tiyin}
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
-    "loggers": {"core": {"handlers": ["console"], "level": "INFO"}},
+    "loggers": {"core": {"handlers": ["console"], "level": "INFO"},
+                "optom": {"handlers": ["console"], "level": "INFO"}},
 }
 
 # ── Admin ko'rinishi ──────────────────────────────────────────────
@@ -176,11 +193,13 @@ JAZZMIN_SETTINGS = {
     "site_brand": "KUDO admin",
     "welcome_sign": "KUDO boshqaruv paneli",
     "changeform_format": "horizontal_tabs",
-    "changeform_format_overrides": {"core.mahsulot": "single"},
+    "changeform_format_overrides": {"core.mahsulot": "single", "optom.optomariza": "single"},
     # Menyu bo'limlari (core/admin.py dagi ADMIN_BOLIMLARI) va tartibi
     "order_with_respect_to": [
         "savdo", "savdo.buyurtma", "savdo.botmijoz", "savdo.paymetranzaksiya",
         "katalog", "katalog.mahsulot", "katalog.mahsulotkategoriya", "katalog.avtomobil",
+        "optom", "optom.optomariza", "optom.optommijoz", "optom.optommahsulot", "optom.optomchegirma",
+        "optom.optomtolov",
         "himoya", "himoya.tasdiqlovchiset", "himoya.telegramfoydalanuvchi",
         "auth",
     ],
@@ -193,6 +212,12 @@ JAZZMIN_SETTINGS = {
         "katalog.mahsulot": "fas fa-box",
         "katalog.mahsulotkategoriya": "fas fa-tags",
         "katalog.avtomobil": "fas fa-car",
+        "optom": "fas fa-warehouse",
+        "optom.optomariza": "fas fa-file-invoice",
+        "optom.optommijoz": "fas fa-user-tie",
+        "optom.optommahsulot": "fas fa-table",
+        "optom.optomchegirma": "fas fa-percent",
+        "optom.optomtolov": "fas fa-money-check",
         "himoya": "fas fa-shield-alt",
         "himoya.tasdiqlovchiset": "fas fa-qrcode",
         "himoya.telegramfoydalanuvchi": "fas fa-user-shield",

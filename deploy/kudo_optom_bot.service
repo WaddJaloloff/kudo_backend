@@ -1,0 +1,13 @@
+[Unit]
+Description=KUDO optom boti (ulgurji mijozlar webview)
+After=network.target
+
+[Service]
+User=root
+WorkingDirectory=/root/kudo/kudo_backend
+ExecStart=/root/kudo/kudo_backend/venv/bin/python bot/optom_bot.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

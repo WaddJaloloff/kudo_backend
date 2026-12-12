@@ -1,0 +1,68 @@
+"""KUDO optom boti — ulgurji mijozlar uchun webview (Telegram Mini App) ochib beradi.
+
+Mijoz /start bosadi -> «🛒 Optom do'kon» tugmasi -> webview ochiladi -> tokenni kiritadi.
+Ariza holati o'zgarganda xabarlar ham shu bot orqali keladi (optom/xizmat.py).
+
+.env: OPTOM_BOT_TOKEN (bo'lmasa ishga tushmaydi), OPTOM_WEBAPP_URL (bo'sh bo'lsa SITE_URL/optom)
+Ishga tushirish: python bot/optom_bot.py   (systemd: deploy/kudo_optom_bot.service)
+"""
+import logging
+import os
+import sys
+
+import django
+import telebot
+from telebot import types
+
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "kudo_backend.settings")
+django.setup()
+
+from django.conf import settings  # noqa: E402
+
+from optom.xizmat import webapp_url  # noqa: E402
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+log = logging.getLogger("optom_bot")
+
+TOKEN = settings.OPTOM_BOT_TOKEN
+if not TOKEN:
+    sys.exit("OPTOM_BOT_TOKEN .env da yo'q")
+
+bot = telebot.TeleBot(TOKEN, parse_mode="HTML")
+TUGMA = "🛒 Optom do'kon"
+
+
+def klaviatura():
+    kb = types.ReplyKeyboardMarkup(resize_keyboard=True)
+    kb.add(types.KeyboardButton(TUGMA, web_app=types.WebAppInfo(webapp_url())))
+    return kb
+
+
+@bot.message_handler(commands=["start", "help"], chat_types=["private"])
+def start(m):
+    bot.send_message(
+        m.chat.id,
+        "Assalomu alaykum! Bu <b>KUDO optom</b> do'koni.\n\n"
+        f"1️⃣ Pastdagi <b>«{TUGMA}»</b> tugmasini bosing.\n"
+        "2️⃣ Sizga berilgan <b>kodni</b> kiriting (bir marta).\n"
+        "3️⃣ Kerakli mahsulotlar sonini yozing va <b>«Ariza yuborish»</b> ni bosing.\n\n"
+        "Arizangizni ko'rib chiqib, shu yerga xabar yuboramiz.",
+        reply_markup=klaviatura(),
+    )
+
+
+@bot.message_handler(func=lambda m: True, chat_types=["private"])
+def boshqa(m):
+    bot.send_message(m.chat.id, f"Buyurtma berish uchun pastdagi «{TUGMA}» tugmasini bosing 👇",
+                     reply_markup=klaviatura())
+
+
+if __name__ == "__main__":
+    try:
+        bot.set_chat_menu_button(menu_button=types.MenuButtonWebApp(
+            type="web_app", text="Optom do'kon", web_app=types.WebAppInfo(webapp_url())))
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Menyu tugmasini o'rnatib bo'lmadi: %s", exc)
+    log.info("Optom bot ishga tushdi: %s", webapp_url())
+    bot.infinity_polling(skip_pending=True)
