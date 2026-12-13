@@ -1,6 +1,6 @@
 """KUDO optom boti — ulgurji mijozlar uchun webview (Telegram Mini App) ochib beradi.
 
-Mijoz /start bosadi -> «🛒 Optom do'kon» tugmasi -> webview ochiladi -> tokenni kiritadi.
+Mijoz /start bosadi -> «Optom do'kon» tugmasi -> webview ochiladi -> tokenni kiritadi.
 Ariza holati o'zgarganda xabarlar ham shu bot orqali keladi (optom/xizmat.py).
 
 .env: OPTOM_BOT_TOKEN (bo'lmasa ishga tushmaydi), OPTOM_WEBAPP_URL (bo'sh bo'lsa SITE_URL/optom)
@@ -33,7 +33,7 @@ if not TOKEN:
     sys.exit("OPTOM_BOT_TOKEN .env da yo'q")
 
 bot = telebot.TeleBot(TOKEN, parse_mode="HTML")
-TUGMA = "🛒 Optom do'kon"
+TUGMA = "Optom do'kon"
 STIKER_FAYL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "optom_salom.webp")
 _stiker_id = {"id": None}  # birinchi yuborilgandan keyin Telegram file_id qayta ishlatiladi
 
@@ -64,9 +64,9 @@ def start(m):
     bot.send_message(
         m.chat.id,
         "Bu <b>KUDO optom</b> do'koni.\n\n"
-        f"1️⃣ Shu xabar ostidagi <b>«{TUGMA}»</b> tugmasini bosing.\n"
-        "2️⃣ Sizga berilgan <b>kodni</b> kiriting (bir marta).\n"
-        "3️⃣ Kerakli mahsulotlar sonini yozing va <b>«Ariza yuborish»</b> ni bosing.\n\n"
+        f"1. Shu xabar ostidagi <b>«{TUGMA}»</b> tugmasini bosing.\n"
+        "2. Sizga berilgan <b>kodni</b> kiriting (bir marta).\n"
+        "3. Kerakli mahsulotlar sonini yozing va <b>«Ariza yuborish»</b> ni bosing.\n\n"
         "Arizangizni ko'rib chiqib, shu yerga xabar yuboramiz.",
         reply_markup=klaviatura(),
     )
@@ -85,10 +85,10 @@ def boshqa(m):
         mijoz.telegram_id = m.from_user.id
         mijoz.telegram_username = f"@{m.from_user.username}" if m.from_user.username else ""
         mijoz.save(update_fields=["telegram_id", "telegram_username"])
-        bot.send_message(m.chat.id, f"✅ {mijoz.ism}, arizalaringiz bo'yicha xabarlar shu yerga keladi.\n\n"
-                                    f"Buyurtma uchun «{TUGMA}» tugmasini bosing 👇", reply_markup=klaviatura())
+        bot.send_message(m.chat.id, f"{mijoz.ism}, arizalaringiz bo'yicha xabarlar shu yerga keladi.\n\n"
+                                    f"Buyurtma uchun «{TUGMA}» tugmasini bosing", reply_markup=klaviatura())
         return
-    bot.send_message(m.chat.id, f"Buyurtma berish uchun pastdagi «{TUGMA}» tugmasini bosing 👇",
+    bot.send_message(m.chat.id, f"Buyurtma berish uchun pastdagi «{TUGMA}» tugmasini bosing",
                      reply_markup=klaviatura())
 
 

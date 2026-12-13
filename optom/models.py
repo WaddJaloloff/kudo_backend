@@ -151,8 +151,7 @@ class OptomAriza(models.Model):
     mijoz = models.ForeignKey(OptomMijoz, on_delete=models.PROTECT, related_name="arizalar", verbose_name="Mijoz")
     holat = models.CharField("Holat", max_length=20, choices=HOLATLAR, default=YANGI)
     mijoz_izohi = models.TextField("Mijoz izohi", blank=True, default="")
-    admin_izohi = models.TextField("Mijozga izoh / taklif", blank=True, default="",
-                                   help_text="Mijoz arizani ochganda eng yuqorida ko'radi")
+    admin_izohi = models.TextField("Mijozga izoh / taklif", blank=True, default="")
     summa = models.PositiveBigIntegerField("Summa (chegirmasiz)", default=0)
     chegirma_foiz = models.PositiveSmallIntegerField("Chegirma, %", default=0)
     chegirma_summa = models.PositiveBigIntegerField("Chegirma summasi", default=0)

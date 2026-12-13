@@ -3,7 +3,7 @@
 <form method="post" action="{% url 'admin:optom_import' %}" class="mb-3"
       onsubmit="return confirm('Saytdagi optom jadvalda yo\'q barcha mahsulotlar yashirin holda qo\'shiladi. Davom etasizmi?')">
   {% csrf_token %}
-  <button class="btn btn-sm btn-outline-primary">⬇️ Saytdagi mahsulotlarni jadvalga qo'shish</button>
+  <button class="btn btn-sm btn-outline-primary">Saytdagi mahsulotlarni jadvalga qo'shish</button>
   <span class="text-muted small ml-2">Narx va pachkadagi sonni shu yerda to'g'ridan-to'g'ri o'zgartirib «Saqlash» ni bosing.</span>
 </form>
 {{ block.super }}

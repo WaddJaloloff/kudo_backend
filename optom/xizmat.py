@@ -61,16 +61,16 @@ def adminga(matn, ariza_id=None):
     Optom bot orqali yuboriladi — admin botda bir marta /start bosgan bo'lishi kerak."""
     chatlar = [c.strip() for c in (getattr(settings, "OPTOM_ADMIN_CHAT_ID", "")
                                    or getattr(settings, "TELEGRAM_CHAT_ID", "")).split(",") if c.strip()]
-    tugma = {"text": "📋 Admin panelda ochish", "url": admin_url(ariza_id)}
+    tugma = {"text": "Admin panelda ochish", "url": admin_url(ariza_id)}
     for chat in chatlar:
-        _yubor(optom_bot_token(), chat, f"🏬 <b>OPTOM</b>\n{matn}", tugma)
+        _yubor(optom_bot_token(), chat, f"<b>OPTOM</b>\n{matn}", tugma)
 
 
 def mijozga(ariza, matn):
     tg = ariza.mijoz.telegram_id
     if not tg:
         return
-    tugma = {"text": "📋 Arizani ochish", "web_app": {"url": f"{webapp_url()}?ariza={ariza.id}"}}
+    tugma = {"text": "Arizani ochish", "web_app": {"url": f"{webapp_url()}?ariza={ariza.id}"}}
     _yubor(optom_bot_token(), tg, matn, tugma)
 
 
@@ -123,10 +123,10 @@ def ariza_yarat(mijoz, qatorlar, izoh=""):
     A.objects.filter(pk=ariza.pk).update(asl_jami=ariza.jami)
     _t(ariza, "mijoz", "Ariza yubordi" + (f": {izoh}" if izoh else ""))
     transaction.on_commit(lambda: adminga(
-        f"🆕 Yangi ariza #{ariza.id}\n👤 {html.escape(mijoz.ism)}\n"
-        f"📦 {len(birlashgan)} xil mahsulot\n💰 {som(ariza.jami)}"
+        f"Yangi ariza #{ariza.id}\nMijoz: {html.escape(mijoz.ism)}\n"
+        f"Mahsulotlar: {len(birlashgan)} xil\nSumma: {som(ariza.jami)}"
         + (f" ({ariza.chegirma_foiz}% chegirma bilan)" if ariza.chegirma_foiz else "")
-        + (f"\n💬 {html.escape(izoh)}" if izoh else ""), ariza.id))
+        + (f"\nIzoh: {html.escape(izoh)}" if izoh else ""), ariza.id))
     return ariza
 
 
@@ -137,7 +137,7 @@ def tasdiqlash(ariza, izoh=""):
     _holat(ariza, A.TASDIQLANDI, tasdiqlangan_vaqti=timezone.now())
     _t(ariza, "mijoz", "Tasdiqladi" + (f": {izoh}" if izoh else ""))
     transaction.on_commit(lambda: (
-        adminga(f"✅ Mijoz arizani tasdiqladi #{ariza.id}\n👤 {html.escape(ariza.mijoz.ism)}\n💰 {som(ariza.jami)}", ariza.id),
+        adminga(f"Mijoz arizani tasdiqladi #{ariza.id}\nMijoz: {html.escape(ariza.mijoz.ism)}\nSumma: {som(ariza.jami)}", ariza.id),
         billz.fonda(billz_sinxronla, ariza.pk, kalit=f"optom-{ariza.pk}"),
     ))
     return ariza
@@ -154,7 +154,7 @@ def qaytarish(ariza, izoh):
     _holat(ariza, A.QAYTARILDI)
     _t(ariza, "mijoz", f"Rozi emas: {izoh}")
     transaction.on_commit(lambda: adminga(
-        f"↩️ Mijoz arizani qaytardi #{ariza.id}\n👤 {html.escape(ariza.mijoz.ism)}\n💬 {html.escape(izoh)}", ariza.id))
+        f"Mijoz arizani qaytardi #{ariza.id}\nMijoz: {html.escape(ariza.mijoz.ism)}\nIzoh: {html.escape(izoh)}", ariza.id))
     return ariza
 
 
@@ -182,7 +182,7 @@ def mijoz_bekor(ariza):
     _holat(ariza, A.BEKOR)
     _t(ariza, "mijoz", "Bekor qildi")
     transaction.on_commit(lambda: (
-        adminga(f"❌ Mijoz arizani bekor qildi #{ariza.id}\n👤 {html.escape(ariza.mijoz.ism)}"),
+        adminga(f"Mijoz arizani bekor qildi #{ariza.id}\nMijoz: {html.escape(ariza.mijoz.ism)}"),
         billz.fonda(billz_sinxronla, ariza.pk, kalit=f"optom-{ariza.pk}"),
     ))
     return ariza
@@ -205,10 +205,10 @@ def mijozga_yuborish(ariza):
     ozgardi = ariza.ozgarishlar_bormi()
     _t(ariza, "admin", "Mijozga yuborildi" + (" (o'zgarishlar bilan)" if ozgardi else "")
        + (f": {ariza.admin_izohi}" if ariza.admin_izohi else ""))
-    matn = (f"📋 Arizangiz #{ariza.id} ko'rib chiqildi.\n"
-            + ("✏️ Biz ba'zi o'zgarishlar kiritdik — ular rangli bilan belgilangan.\n" if ozgardi else "")
-            + (f"💬 {html.escape(ariza.admin_izohi)}\n" if ariza.admin_izohi else "")
-            + f"💰 To'lanadi: <b>{som(ariza.jami)}</b>\n\nIltimos, ochib tasdiqlang 👇")
+    matn = (f"Arizangiz #{ariza.id} ko'rib chiqildi.\n"
+            + ("Biz ba'zi o'zgarishlar kiritdik — ular rangli bilan belgilangan.\n" if ozgardi else "")
+            + (f"Izoh: {html.escape(ariza.admin_izohi)}\n" if ariza.admin_izohi else "")
+            + f"To'lanadi: <b>{som(ariza.jami)}</b>\n\nIltimos, ochib tasdiqlang")
     transaction.on_commit(lambda: mijozga(ariza, matn))
     return ariza
 
@@ -220,7 +220,7 @@ def admin_bekor(ariza, sabab=""):
     _holat(ariza, A.BEKOR)
     _t(ariza, "admin", "Bekor qilindi" + (f": {sabab}" if sabab else ""))
     transaction.on_commit(lambda: (
-        mijozga(ariza, f"❌ Ariza #{ariza.id} bekor qilindi." + (f"\n💬 {html.escape(sabab)}" if sabab else "")),
+        mijozga(ariza, f"Ariza #{ariza.id} bekor qilindi." + (f"\nSabab: {html.escape(sabab)}" if sabab else "")),
         billz.fonda(billz_sinxronla, ariza.pk, kalit=f"optom-{ariza.pk}"),
     ))
     return ariza
@@ -234,8 +234,8 @@ def tolandi(ariza, usul, izoh=""):
     _holat(ariza, A.TOLANDI, tolov_usuli=usul, tolangan_vaqti=timezone.now())
     _t(ariza, "tizim", f"To'landi ({dict(A.TOLOV_USULLARI).get(usul, usul)})" + (f": {izoh}" if izoh else ""))
     transaction.on_commit(lambda: (
-        adminga(f"💳 To'lov keldi #{ariza.id}\n👤 {html.escape(ariza.mijoz.ism)}\n💰 {som(ariza.jami)} — {usul}"),
-        mijozga(ariza, f"💳 Ariza #{ariza.id} uchun to'lov qabul qilindi. Rahmat! Tez orada tayyorlaymiz."),
+        adminga(f"To'lov keldi #{ariza.id}\nMijoz: {html.escape(ariza.mijoz.ism)}\nSumma: {som(ariza.jami)} — {usul}"),
+        mijozga(ariza, f"Ariza #{ariza.id} uchun to'lov qabul qilindi. Rahmat! Tez orada tayyorlaymiz."),
         billz.fonda(billz_sinxronla, ariza.pk, kalit=f"optom-{ariza.pk}"),
     ))
     return ariza
@@ -246,7 +246,7 @@ def tolov_bekor(ariza):
     if ariza.holat == A.TOLANDI:
         _holat(ariza, A.TASDIQLANDI, tolov_usuli="", tolangan_vaqti=None)
         _t(ariza, "tizim", "To'lov qaytarildi")
-        transaction.on_commit(lambda: adminga(f"⚠️ To'lov qaytarildi #{ariza.id}"))
+        transaction.on_commit(lambda: adminga(f"To'lov qaytarildi #{ariza.id}"))
 
 
 @transaction.atomic
@@ -256,7 +256,7 @@ def yakunlash(ariza):
     _holat(ariza, A.YAKUNLANDI)
     _t(ariza, "admin", "Topshirildi")
     transaction.on_commit(lambda: (
-        mijozga(ariza, f"📦 Ariza #{ariza.id} topshirildi. KUDO'ni tanlaganingiz uchun rahmat!"),
+        mijozga(ariza, f"Ariza #{ariza.id} topshirildi. KUDO'ni tanlaganingiz uchun rahmat!"),
         billz.fonda(billz_sinxronla, ariza.pk, kalit=f"optom-{ariza.pk}"),
     ))
     return ariza

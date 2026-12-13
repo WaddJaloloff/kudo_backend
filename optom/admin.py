@@ -64,9 +64,9 @@ class OptomMijozAdmin(admin.ModelAdmin):
             '<div style="font-family:monospace;font-size:20px;letter-spacing:1px;padding:8px 12px;'
             'background:#f4f4f4;border-radius:8px;display:inline-block;user-select:all">{}</div> '
             '<button type="button" class="btn btn-sm btn-primary ml-2" '
-            'onclick="navigator.clipboard.writeText(\'{}\');this.innerText=\'Nusxalandi ✓\'">Nusxalash</button>'
+            'onclick="navigator.clipboard.writeText(\'{}\');this.innerText=\'Nusxalandi \'">Nusxalash</button>'
             '<div class="mt-2"><button type="button" class="btn btn-sm btn-outline-secondary" '
-            'onclick="navigator.clipboard.writeText(this.dataset.t);this.innerText=\'Nusxalandi ✓\'" '
+            'onclick="navigator.clipboard.writeText(this.dataset.t);this.innerText=\'Nusxalandi \'" '
             'data-t="{}">Mijozga yuboriladigan matnni nusxalash</button></div>'
             '<div class="text-muted small mt-1">Webview manzili: {}</div>',
             obj.token, obj.token, matn, bot)
@@ -77,12 +77,12 @@ class OptomMijozAdmin(admin.ModelAdmin):
             f"— uni mijozga bering."), messages.SUCCESS)
         return HttpResponseRedirect(reverse("admin:optom_optommijoz_change", args=[obj.pk]))
 
-    @admin.action(description="🚫 Faolsizlantirish (kira olmaydi)")
+    @admin.action(description="Faolsizlantirish (kira olmaydi)")
     def faolsizlantirish(self, request, queryset):
         n = queryset.update(faol=False)
         self.message_user(request, f"{n} ta mijozning kirishi cheklandi — ochiq oynasi ham darhol yopiladi")
 
-    @admin.action(description="✅ Faollashtirish")
+    @admin.action(description="Faollashtirish")
     def faollashtirish(self, request, queryset):
         n = queryset.update(faol=True)
         self.message_user(request, f"{n} ta mijoz yana kira oladi")
@@ -212,8 +212,9 @@ class QatorInline(admin.TabularInline):
         if not q.pk:
             return "—"
         if q.birlik == "pachka":
-            return format_html("<b>{}</b><br><small class='text-muted'>{} dona</small>", som(q.summa), q.dona_soni)
-        return format_html("<b>{}</b>", som(q.summa))
+            return format_html("<b style='color:#16a34a'>{}</b><br><small class='text-muted'>{} dona</small>",
+                               som(q.summa), q.dona_soni)
+        return format_html("<b style='color:#16a34a'>{}</b>", som(q.summa))
 
     @admin.display(description="O'zgarish")
     def belgi(self, q):
@@ -240,10 +241,9 @@ class OptomArizaAdmin(admin.ModelAdmin):
     search_fields = ("id", "mijoz__ism", "mijoz__telefon")
     change_list_template = "admin/optom/optomariza/change_list.html"
     change_form_template = "admin/optom/optomariza/change_form.html"
-    jazzmin_section_order = ("Ariza", "Mahsulotlar", "Tarix", "To'lov va Billz")
+    jazzmin_section_order = ("Ariza", "Mahsulotlar", "To'lov va Billz")
     fieldsets = (
-        ("Ariza", {"fields": ("mijoz_izohi", "admin_izohi", "hisob")}),
-        ("Tarix", {"fields": ("tarix_jadval",)}),
+        ("Ariza", {"fields": ("mijoz_izohi", "admin_izohi", "hisob", "tarix_jadval")}),
         ("To'lov va Billz", {"classes": ("collapse",), "fields": (
             "tolov_usuli", "tolangan_vaqti", "billz_holat", "billz_order_number", "billz_xato")}),
     )
@@ -256,6 +256,13 @@ class OptomArizaAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False  # o'chirish o'rniga «bekor qilish» (tarix va Billz saqlanadi)
+
+    def get_form(self, request, obj=None, **kwargs):
+        form = super().get_form(request, obj, **kwargs)
+        if "admin_izohi" in form.base_fields:
+            form.base_fields["admin_izohi"].help_text = ""
+            form.base_fields["admin_izohi"].widget.attrs.update(rows=3)
+        return form
 
     def get_readonly_fields(self, request, obj=None):
         ro = list(self.readonly_fields)
@@ -273,22 +280,24 @@ class OptomArizaAdmin(admin.ModelAdmin):
 
     @admin.display(description="To'lanadi", ordering="jami")
     def jami_som(self, a):
-        return som(a.jami)
+        return format_html('<b style="color:#16a34a">{}</b>', som(a.jami))
 
     @admin.display(description="Hisob")
     def hisob(self, a):
-        qator = [("Summa", som(a.summa))]
+        qator = [("Summa", format_html('<span style="color:#1d4ed8;font-weight:600">{}</span>', som(a.summa)))]
         if a.chegirma_foiz:
-            qator.append((f"Chegirma {a.chegirma_foiz}%", "− " + som(a.chegirma_summa)))
-        qator.append(("To'lanadi", format_html("<b>{}</b>", som(a.jami))))
+            qator.append((f"Chegirma {a.chegirma_foiz}%",
+                          format_html('<span style="color:#ea580c;font-weight:600">− {}</span>', som(a.chegirma_summa))))
+        qator.append(("To'lanadi", format_html('<b style="color:#16a34a;font-size:16px">{}</b>', som(a.jami))))
         if a.asl_jami and a.asl_jami != a.jami:
-            qator.append(("Mijoz so'ragan edi", som(a.asl_jami)))
+            qator.append(("Mijoz so'ragan edi",
+                          format_html('<span style="color:#6b7280;text-decoration:line-through">{}</span>', som(a.asl_jami))))
         return format_html("<table>{}</table>", format_html_join(
             "", "<tr><td style='padding-right:16px'>{}</td><td>{}</td></tr>", qator))
 
     @admin.display(description="Tarix")
     def tarix_jadval(self, a):
-        kim = {"mijoz": "👤 Mijoz", "admin": "🏬 KUDO", "tizim": "⚙️ Tizim"}
+        kim = {"mijoz": "Mijoz", "admin": "KUDO", "tizim": "Tizim"}
         return format_html_join(mark_safe("<br>"), "<small class='text-muted'>{}</small> <b>{}</b>: {}", (
             (t.vaqt.strftime("%d.%m %H:%M"), kim.get(t.kim, t.kim), t.matn) for t in a.tarix.all())) or "—"
 
@@ -299,16 +308,17 @@ class OptomArizaAdmin(admin.ModelAdmin):
         tugmalar = []
         if a:
             if a.tahrirlanadimi:
-                tugmalar.append(("_yuborish", "📤 Mijozga yuborish", "success"))
-                tugmalar.append(("_continue", "💾 Faqat saqlash (yubormasdan)", "outline-secondary"))
+                tugmalar.append(("_yuborish", "Mijozga yuborish", "success"))
+                tugmalar.append(("_continue", "Faqat saqlash", "outline-secondary"))
             if a.holat == OptomAriza.TASDIQLANDI:
-                tugmalar.append(("_naqd", "💵 To'landi (naqd / boshqa usul)", "primary"))
+                tugmalar.append(("_naqd", "To'landi (naqd / boshqa usul)", "primary"))
             if a.holat == OptomAriza.TOLANDI:
-                tugmalar.append(("_yakunlash", "📦 Topshirildi — yakunlash", "primary"))
+                tugmalar.append(("_yakunlash", "Topshirildi — yakunlash", "primary"))
             if a.holat not in (OptomAriza.YAKUNLANDI, OptomAriza.BEKOR):
-                tugmalar.append(("_bekor", "❌ Arizani bekor qilish", "danger"))
+                tugmalar.append(("_bekor", "Arizani bekor qilish", "danger"))
         extra_context = {**(extra_context or {}), "optom_tugmalar": tugmalar, "ariza": a,
-                         "ariza_jami": som(a.jami) if a else ""}
+                         "ariza_jami": som(a.jami) if a else "",
+                         "ariza_chegirma": som(a.chegirma_summa) if a else ""}
         return super().change_view(request, object_id, form_url, extra_context)
 
     def save_formset(self, request, form, formset, change):

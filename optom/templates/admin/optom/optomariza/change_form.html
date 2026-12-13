@@ -15,27 +15,10 @@
 {% block form_top %}
 {% if ariza %}
 <div class="row mb-3">
-  <div class="col-6 col-md-3 mb-2"><div class="optom-stat"><div class="l">Holat</div><div class="v" style="font-size:16px">{{ ariza.get_holat_display }}</div></div></div>
+  <div class="col-6 col-md-3 mb-2"><div class="optom-stat"><div class="l">Holat</div><div class="v" style="font-size:16px;color:{% if ariza.holat == 'qaytarildi' or ariza.holat == 'yangi' %}#dc2626{% elif ariza.holat == 'tolandi' %}#16a34a{% else %}#1d4ed8{% endif %}">{{ ariza.get_holat_display }}</div></div></div>
   <div class="col-6 col-md-3 mb-2"><div class="optom-stat"><div class="l">Mijoz</div><div class="v" style="font-size:16px">{{ ariza.mijoz.ism }}</div></div></div>
-  <div class="col-6 col-md-3 mb-2"><div class="optom-stat"><div class="l">Chegirma</div><div class="v">{{ ariza.chegirma_foiz }}%</div></div></div>
-  <div class="col-6 col-md-3 mb-2"><div class="optom-stat" style="border-color:#16a34a"><div class="l">To'lanadi</div><div class="v text-success">{{ ariza_jami }}</div></div></div>
-</div>
-<div class="alert {% if ariza.tahrirlanadimi %}alert-warning{% else %}alert-light border{% endif %} mb-3" style="font-size:15px">
-  {% if ariza.holat == "yangi" or ariza.holat == "korilmoqda" %}
-    <b>Nima qilish kerak:</b> pastdagi «Mahsulotlar» jadvalida soni yoki narxni o'zgartiring (0 = olib tashlash),
-    kerak bo'lsa «Yana qo'shish» bilan yangi mahsulot taklif qiling, mijozga izoh yozing va
-    <b>«📤 Mijozga yuborish»</b> ni bosing. O'zgartirmasangiz ham yuboring — mijoz tasdiqlaydi.
-  {% elif ariza.holat == "qaytarildi" %}
-    <b>Mijoz rozi bo'lmadi.</b> «Tarix» dagi izohini o'qing, arizani to'g'rilab <b>«📤 Mijozga yuborish»</b> ni bosing.
-  {% elif ariza.holat == "mijozda" %}
-    Ariza mijozga yuborilgan — u tasdiqlashini kutyapmiz.
-  {% elif ariza.holat == "tasdiqlandi" %}
-    Mijoz tasdiqladi — to'lov kutilmoqda (Payme / Uzum orqali avtomatik belgilanadi).
-  {% elif ariza.holat == "tolandi" %}
-    To'landi. Tovarni topshirgach <b>«📦 Topshirildi»</b> ni bosing.
-  {% endif %}
-  <div class="small mt-2">Belgilar: <span class="badge badge-warning">o'zgardi</span> <span class="badge badge-success">yangi</span>
-    <span class="badge badge-danger">olib tashlandi</span> — mijoz ham shu ranglarda ko'radi.</div>
+  <div class="col-6 col-md-3 mb-2"><div class="optom-stat"><div class="l">Chegirma</div><div class="v" style="color:#ea580c">{{ ariza.chegirma_foiz }}%{% if ariza.chegirma_summa %} <small style="font-size:14px">(− {{ ariza_chegirma }})</small>{% endif %}</div></div></div>
+  <div class="col-6 col-md-3 mb-2"><div class="optom-stat" style="border-color:#16a34a;background:#f0fdf4"><div class="l">To'lanadi</div><div class="v" style="color:#16a34a">{{ ariza_jami }}</div></div></div>
 </div>
 {% endif %}
 {% endblock %}
