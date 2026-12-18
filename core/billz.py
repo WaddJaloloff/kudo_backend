@@ -126,6 +126,50 @@ def qoldiq(product, shop_id):
     return 0
 
 
+def tovarlar(limit=100, maks_sahifa=200):
+    """Billz'dagi barcha tovarlar (sahifalab)."""
+    for sahifa in range(1, maks_sahifa + 1):
+        data = _sorov("GET", "/v2/products", params={"limit": limit, "page": sahifa})
+        products = data.get("products") or []
+        yield from products
+        if len(products) < limit:
+            return
+
+
+def narx(product, shop_id, maydon=None):
+    """Tovarning do'kondagi sotuv narxi (so'm). `maydon` — shop_prices ichidagi kalit
+    (standart: settings.BILLZ_NARX_MAYDONI yoki retail_price)."""
+    maydon = maydon or getattr(settings, "BILLZ_NARX_MAYDONI", "") or "retail_price"
+    narxlar = product.get("shop_prices") or []
+    tanlangan = next((p for p in narxlar if p.get("shop_id") == shop_id), narxlar[0] if narxlar else None)
+    qiymat = (tanlangan or {}).get(maydon)
+    if qiymat in (None, "") and maydon != "retail_price":
+        qiymat = (tanlangan or {}).get("retail_price")
+    try:
+        return int(round(float(qiymat or 0)))
+    except (TypeError, ValueError):
+        return 0
+
+
+def optom_narx(product, shop_id):
+    """Optom narx: Billz'dagi wholesale_price (do'kon bo'yicha, 0 dan katta bo'lsa), aks holda chakana narx.
+    Natija: (narx, "optom" | "chakana")."""
+    for s in product.get("product_supplier_stock") or []:
+        if s.get("shop_id") in (shop_id, None, "") and float(s.get("wholesale_price") or 0) > 0:
+            return int(round(float(s["wholesale_price"]))), "optom"
+    return narx(product, shop_id, "retail_price"), "chakana"
+
+
+def rasm_url(product):
+    for k in ("main_image_url_full", "main_image_url"):
+        if product.get(k):
+            return product[k]
+    for r in product.get("photos") or []:
+        if isinstance(r, dict) and (r.get("photo_url") or r.get("url")):
+            return r.get("photo_url") or r.get("url")
+    return ""
+
+
 # ── Kudo -> Billz moslash ────────────────────────────────────────────
 def qator_sku(q):
     from .models import Mahsulot, MahsulotVarianti

@@ -2,13 +2,9 @@ from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import tolov, xizmat
+from . import billz_narx, tolov, xizmat
 from .auth import CHEKLANGAN, KirishThrottle, MijozKerak, TokenAuth, kirish_qayd
 from .models import OptomAriza, OptomChegirma, OptomMahsulot, OptomMijoz, chegirma_foizi
-
-
-def _rasm(request, f):
-    return request.build_absolute_uri(f.url) if f else None
 
 
 def _chegirmalar():
@@ -51,6 +47,7 @@ class KirishView(APIView):
 
 class KatalogView(_Mijoz):
     def get(self, request):
+        billz_narx.kerak_bolsa_fonda()
         qs = OptomMahsulot.objects.filter(faol=True).select_related("mahsulot").prefetch_related("mahsulot__rasmlar")
         return Response({
             "mijoz": _mijoz_json(self.mijoz),
@@ -58,7 +55,7 @@ class KatalogView(_Mijoz):
             "mahsulotlar": [{
                 "id": m.id,
                 "nomi": m.nomi,
-                "rasm": _rasm(request, m.rasm_obj()),
+                "rasm": m.rasm_manzil(request),
                 "narx_dona": m.narx_dona,
                 "pachka_soni": m.pachka_soni,
                 "pachka_narx": m.pachka_narx,
@@ -92,7 +89,7 @@ def ariza_json(request, a, toliq=True):
             "id": q.id,
             "mahsulot_id": q.mahsulot_id,
             "nomi": q.nomi,
-            "rasm": _rasm(request, q.mahsulot.rasm_obj()),
+            "rasm": q.mahsulot.rasm_manzil(request),
             "birlik": q.birlik,
             "soni": q.soni,
             "pachka_soni": q.pachka_soni,

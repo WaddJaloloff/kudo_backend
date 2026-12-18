@@ -20,11 +20,11 @@ from .models import (
 )
 
 
-def _rasm(f, h=48):
-    if not f:
+def _rasm(url, h=48):
+    if not url:
         return "—"
     return format_html('<a href="{0}" target="_blank"><img src="{0}" style="height:{1}px;width:{1}px;'
-                       'object-fit:cover;border-radius:6px"></a>', f.url, h)
+                       'object-fit:cover;border-radius:6px"></a>', url, h)
 
 
 # ── Mijozlar ────────────────────────────────────────────────────────
@@ -98,14 +98,15 @@ class OptomMijozAdmin(admin.ModelAdmin):
 # ── Katalog ─────────────────────────────────────────────────────────
 @admin.register(OptomMahsulot)
 class OptomMahsulotAdmin(admin.ModelAdmin):
-    list_display = ("rasm_kichik", "nomi", "narx_dona", "pachka_soni", "pachka_narxi", "faol", "tartib")
+    list_display = ("rasm_kichik", "nomi", "narx_dona", "pachka_soni", "pachka_narxi", "billz_qoldiq", "faol", "tartib")
     list_display_links = ("rasm_kichik", "nomi")
     list_editable = ("narx_dona", "pachka_soni", "faol", "tartib")
     list_filter = ("faol",)
     search_fields = ("nomi", "billz_sku", "mahsulot__nomi")
     autocomplete_fields = ("mahsulot",)
-    fields = ("mahsulot", "nomi", "rasm", "rasm_katta", "narx_dona", "pachka_soni", "billz_sku", "faol", "tartib")
-    readonly_fields = ("rasm_katta",)
+    fields = ("mahsulot", "nomi", "rasm", "rasm_katta", "narx_dona", "pachka_soni", "billz_sku", "billz_qoldiq",
+              "billz_yangilangan", "faol", "tartib")
+    readonly_fields = ("rasm_katta", "billz_qoldiq", "billz_yangilangan")
     change_list_template = "admin/optom/optommahsulot/change_list.html"
     list_per_page = 200
 
@@ -114,18 +115,38 @@ class OptomMahsulotAdmin(admin.ModelAdmin):
 
     @admin.display(description="Rasm")
     def rasm_kichik(self, obj):
-        return _rasm(obj.rasm_obj())
+        return _rasm(obj.rasm_manzil())
 
     @admin.display(description="Rasm")
     def rasm_katta(self, obj):
-        return _rasm(obj.rasm_obj(), 160)
+        return _rasm(obj.rasm_manzil(), 160)
 
     @admin.display(description="1 pachka narxi")
     def pachka_narxi(self, obj):
         return som(obj.pachka_narx)
 
     def get_urls(self):
-        return [path("import/", self.admin_site.admin_view(self.import_view), name="optom_import")] + super().get_urls()
+        return [path("import/", self.admin_site.admin_view(self.import_view), name="optom_import"),
+                path("billz/", self.admin_site.admin_view(self.billz_view), name="optom_billz")] + super().get_urls()
+
+    def billz_view(self, request):
+        """Billz'dan narx, qoldiq va rasmni yangilaydi; jadvalda yo'q tovarlarni qo'shadi."""
+        from core.billz import BillzXato
+
+        from . import billz_narx
+
+        if request.method != "POST":
+            return redirect("admin:optom_optommahsulot_changelist")
+        try:
+            n = billz_narx.yangila(yangilarini_qosh=True)
+        except BillzXato as exc:
+            self.message_user(request, f"Billz'dan olib bo'lmadi: {exc}", messages.ERROR)
+        else:
+            self.message_user(request, f"Billz'da {n['billz_tovar']} ta tovar. Narxi yangilandi: {n['yangilandi']}, "
+                                       f"yangi qo'shildi: {n['qoshildi']}. Billz'ga bog'lanmagan: {n['topilmadi']}."
+                                       + (f" {n['chakana']} ta tovarda Billz'da optom narx yo'q, chakana narx olindi."
+                                          if n["chakana"] else ""))
+        return redirect("admin:optom_optommahsulot_changelist")
 
     def import_view(self, request):
         """Saytdagi hali qo'shilmagan barcha mahsulotlarni optom jadvalga qo'shadi (narx — sayt narxi)."""
@@ -196,7 +217,7 @@ class QatorInline(admin.TabularInline):
 
     @admin.display(description="Rasm")
     def rasm(self, q):
-        return _rasm(q.mahsulot.rasm_obj()) if q.pk else "—"
+        return _rasm(q.mahsulot.rasm_manzil()) if q.pk else "—"
 
     @admin.display(description="Mijoz so'ragan")
     def mijoz_sorovi(self, q):

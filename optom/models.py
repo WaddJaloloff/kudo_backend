@@ -70,6 +70,9 @@ class OptomMahsulot(models.Model):
                                  help_text="Bo'sh qolsa — saytdagi mahsulotning Billz SKU'si")
     faol = models.BooleanField("Jadvalda ko'rinadi", default=True)
     tartib = models.PositiveIntegerField("Tartib", default=0)
+    rasm_url = models.URLField("Billz rasmi", max_length=500, blank=True, default="")
+    billz_qoldiq = models.IntegerField("Billz qoldig'i (dona)", null=True, blank=True)
+    billz_yangilangan = models.DateTimeField("Billz'dan yangilangan", null=True, blank=True)
 
     def __str__(self):
         return self.nomi
@@ -86,6 +89,13 @@ class OptomMahsulot(models.Model):
             asosiy = next((r for r in rasmlar if r.asosiy), rasmlar[0] if rasmlar else None)
             return asosiy.rasm if asosiy else None
         return None
+
+    def rasm_manzil(self, request=None):
+        """Rasm uchun to'liq URL: o'zimizdagi rasm, bo'lmasa saytdagi, bo'lmasa Billz'dagi."""
+        f = self.rasm_obj()
+        if f:
+            return request.build_absolute_uri(f.url) if request else f.url
+        return self.rasm_url or None
 
     def amaldagi_sku(self):
         if self.billz_sku:

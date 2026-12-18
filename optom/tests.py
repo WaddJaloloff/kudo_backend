@@ -336,3 +336,41 @@ class AdminTests(Asos):
         self.assertEqual([q.ozgarish for q in a.qatorlar.order_by("id")], ["ozgardi", "ozgardi", "yangi"])
         # yuborilgandan keyin tahrir yopiq
         self.assertNotContains(self.client.get(f"/admin/optom/optomariza/{a.id}/change/"), 'name="_yuborish"')
+
+
+def _billz_tovar(sku, nomi, chakana, optom=0, qoldiq=5):
+    return {"id": sku, "sku": sku, "barcode": "", "name": nomi, "main_image_url_full": "https://cdn/x.jpg",
+            "shop_measurement_values": [{"shop_id": "S", "active_measurement_value": qoldiq}],
+            "shop_prices": [{"shop_id": "S", "retail_price": chakana}],
+            "product_supplier_stock": [{"shop_id": "S", "wholesale_price": optom}]}
+
+
+@override_settings(**{**TEST, "BILLZ_ENABLED": True, "BILLZ_SECRET_TOKEN": "t", "BILLZ_SHOP_ID": "S",
+                      "BILLZ_SYNC_INLINE": True})
+class BillzNarxTests(Asos):
+    def test_narx_qoldiq_va_yangi_tovar(self):
+        from . import billz_narx
+        self.m1.billz_sku = "SKU-1"
+        self.m1.save()
+        tovarlar = [_billz_tovar("SKU-1", "Amortizator", 300_000, optom=250_000, qoldiq=6),
+                    _billz_tovar("SKU-2", "Radiator", 500_000, qoldiq=3)]
+        with mock.patch("core.billz.tovarlar", return_value=iter(tovarlar)):
+            n = billz_narx.yangila()
+        self.assertEqual((n["yangilandi"], n["qoshildi"], n["chakana"]), (1, 1, 1))
+        self.m1.refresh_from_db()
+        self.assertEqual((self.m1.narx_dona, self.m1.billz_qoldiq), (250_000, 6))
+        yangi = OptomMahsulot.objects.get(billz_sku="SKU-2")
+        self.assertEqual((yangi.narx_dona, yangi.nomi, yangi.faol), (500_000, "Radiator", True))
+        self.assertEqual(yangi.rasm_manzil(), "https://cdn/x.jpg")
+        # qayta yangilash takror qo'shmaydi
+        with mock.patch("core.billz.tovarlar", return_value=iter(tovarlar)):
+            n = billz_narx.yangila()
+        self.assertEqual((n["yangilandi"], n["qoshildi"]), (2, 0))
+
+    def test_admin_tugmasi(self):
+        User.objects.create_superuser("a", "a@a.uz", "p")
+        self.c.login(username="a", password="p")
+        with mock.patch("core.billz.tovarlar", return_value=iter([_billz_tovar("SKU-9", "Kolodka", 70_000)])):
+            r = self.c.post("/admin/optom/optommahsulot/billz/", follow=True)
+        self.assertContains(r, "yangi qo&#x27;shildi: 1")
+        self.assertContains(r, "Narxlarni Billz")
