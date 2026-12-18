@@ -329,11 +329,11 @@ class BillzTovar(models.Model):
         Mahsulot, on_delete=models.SET_NULL, null=True, blank=True, related_name="billz_tovarlar",
         verbose_name="Saytdagi mahsulot",
     )
-    variant = models.ForeignKey(
-        MahsulotVarianti, on_delete=models.SET_NULL, null=True, blank=True, related_name="billz_tovarlar",
-        verbose_name="Mashina turi (variant)",
-        help_text="Tovar mahsulotning faqat bitta mashina turiga tegishli bo'lsa",
+    avtomobillar = models.ManyToManyField(
+        Avtomobil, blank=True, related_name="billz_tovarlar", verbose_name="Mashina turlari",
+        help_text="Bu tovar saytdagi mahsulotning qaysi mashina turlari uchun. Bo'sh — butun mahsulot uchun",
     )
+    izoh = models.CharField("Bog'lash izohi", max_length=300, blank=True, default="")
     billzda_bor = models.BooleanField("Billz'da bor", default=True)
     yangilangan = models.DateTimeField("Yangilangan", null=True, blank=True)
 
@@ -342,8 +342,9 @@ class BillzTovar(models.Model):
 
     @property
     def kalit(self):
-        """Saytdagi billz_sku ga yoziladigan qiymat: SKU, bo'lmasa shtrix-kod."""
-        return (self.sku or self.barcode).strip()
+        """Saytdagi billz_sku ga yoziladigan qiymat: shtrix-kod (Billz'da noyob), bo'lmasa SKU.
+        (Prod Billz'da bir xil SKU'li turli tovarlar bor, shtrix-kod esa takrorlanmaydi.)"""
+        return (self.barcode or self.sku).strip()
 
     class Meta:
         verbose_name = "Billz tovari"

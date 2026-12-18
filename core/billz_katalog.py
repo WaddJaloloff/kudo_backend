@@ -19,8 +19,8 @@ from django.core.files.base import ContentFile
 from django.db import transaction
 from django.utils import timezone
 
-from . import billz
-from .models import BillzTovar, Mahsulot, MahsulotRasmi, MahsulotVarianti
+from . import billz, billz_moslash
+from .models import Avtomobil, BillzTovar, Mahsulot, MahsulotRasmi, MahsulotVarianti
 from .pricing import mashina_turlari
 
 logger = logging.getLogger(__name__)
@@ -51,44 +51,94 @@ def sotuvda_yangila(m):
 
 
 # ── Billz'dan olish va avtomatik bog'lash ──────────────────────────
-def _qoldiqlarni_yoz(shop):
-    """BillzTovar qoldiqlaridan saytdagi mahsulot/variant billz_qoldiq'ini hisoblaydi (SKU bo'yicha)."""
-    qoldiqlar = {}
+def _qoldiqlarni_yoz():
+    """BillzTovar qoldiqlaridan saytdagi mahsulot/variant billz_qoldiq'ini hisoblaydi.
+    billz_sku avval shtrix-kod (noyob), keyin SKU sifatida qidiriladi."""
+    barcode, sku_boyicha = {}, {}
     for t in BillzTovar.objects.filter(billzda_bor=True):
-        for k in {t.sku.strip(), t.barcode.strip()} - {""}:
-            qoldiqlar[k] = qoldiqlar.get(k, 0) + t.qoldiq
+        if t.barcode.strip():
+            barcode[t.barcode.strip()] = barcode.get(t.barcode.strip(), 0) + t.qoldiq
+        if t.sku.strip():
+            sku_boyicha[t.sku.strip()] = sku_boyicha.get(t.sku.strip(), 0) + t.qoldiq
     for model in (Mahsulot, MahsulotVarianti):
         for obj in model.objects.all().only("id", "billz_sku", "billz_qoldiq"):
-            sku = (obj.billz_sku or "").strip()
-            yangi = qoldiqlar.get(sku, 0) if sku else None  # SKU bor, Billz'da yo'q -> tugagan
+            k = (obj.billz_sku or "").strip()
+            if not k:
+                yangi = None
+            else:  # SKU bor, Billz'da yo'q -> tugagan (0)
+                yangi = barcode[k] if k in barcode else sku_boyicha.get(k, 0)
             if yangi != obj.billz_qoldiq:
                 model.objects.filter(pk=obj.pk).update(billz_qoldiq=yangi)
 
 
-def _avto_bogla(t, mahsulot_nomlari, variant_nomlari, sku_mahsulot, sku_variant):
-    for k in {t.sku.strip(), t.barcode.strip()} - {""}:
-        if k in sku_variant:
-            t.variant, t.mahsulot = sku_variant[k], sku_variant[k].mahsulot
+class _Kontekst:
+    """Avtomatik bog'lash uchun saytdagi mahsulotlar holati (bir marta o'qiladi)."""
+
+    def __init__(self):
+        self.mahsulotlar = {}        # nomi -> Mahsulot
+        self.mashinalar = {}         # mahsulot nomi -> {mashina nomlari}
+        self.sku_mahsulot = {}       # billz_sku -> Mahsulot
+        self.sku_variant = {}        # billz_sku -> MahsulotVarianti
+        self.band = {}               # (mahsulot_id, mashina) -> billz_sku
+        self.avtomobil = {a.nomi: a for a in Avtomobil.objects.all()}
+        for m in Mahsulot.objects.prefetch_related("avtomobillar", "variantlar__avtomobil"):
+            self.mahsulotlar.setdefault(m.nomi, m)
+            mash = {a.nomi for a in m.avtomobillar.all()}
+            for v in m.variantlar.all():
+                mash.add(v.avtomobil.nomi)
+                if (v.billz_sku or "").strip():
+                    self.sku_variant[v.billz_sku.strip()] = v
+                    self.band[(m.id, v.avtomobil.nomi)] = v.billz_sku.strip()
+            self.mashinalar.setdefault(m.nomi, set()).update(mash)
+            if (m.billz_sku or "").strip():
+                self.sku_mahsulot[m.billz_sku.strip()] = m
+
+
+def _avto_bogla(t, ctx):
+    """True — bog'landi. t saqlangan bo'lishi kerak (avtomobillar M2M uchun)."""
+    kalitlar = {t.sku.strip(), t.barcode.strip()} - {""}
+    # 1) saytda shu SKU/shtrix-kod allaqachon yozilgan
+    for k in kalitlar:
+        if k in ctx.sku_variant:
+            v = ctx.sku_variant[k]
+            t.mahsulot_id = v.mahsulot_id
+            t.save(update_fields=["mahsulot"])
+            t.avtomobillar.add(v.avtomobil)
             return True
-        if k in sku_mahsulot:
-            t.mahsulot = sku_mahsulot[k]
+        if k in ctx.sku_mahsulot:
+            t.mahsulot = ctx.sku_mahsulot[k]
+            t.save(update_fields=["mahsulot"])
             return True
     if not t.kalit:
         return False
-    nom = _norm(t.nomi)
-    m_mos = mahsulot_nomlari.get(nom, [])
-    v_mos = variant_nomlari.get(nom, [])
-    if len(m_mos) + len(v_mos) != 1:  # topilmadi yoki noaniq — qo'lda bog'lanadi
+    # 2) nomdan: mahsulot turi + mashina(lar)
+    nomi, mashinalar, izoh = billz_moslash.mosla(t.nomi, ctx.mashinalar)
+    if not nomi:
+        # aynan bir xil nomli, hali bog'lanmagan mahsulot (butun mahsulot sifatida)
+        mos = [m for n, m in ctx.mahsulotlar.items() if _norm(n) == _norm(t.nomi)]
+        if len(mos) == 1 and not (mos[0].billz_sku or "").strip() and (mos[0].id, "") not in ctx.band:
+            ctx.band[(mos[0].id, "")] = t.kalit
+            t.mahsulot, t.izoh = mos[0], ""
+            t.save(update_fields=["mahsulot", "izoh"])
+            bogla(t, qoldiq_yoz=False)
+            return True
+        t.izoh = izoh[:300]
+        t.save(update_fields=["izoh"])
         return False
-    if m_mos and not (m_mos[0].billz_sku or "").strip():
-        t.mahsulot = m_mos[0]
-        Mahsulot.objects.filter(pk=t.mahsulot.pk).update(billz_sku=t.kalit)
-        return True
-    if v_mos and not (v_mos[0].billz_sku or "").strip():
-        t.variant, t.mahsulot = v_mos[0], v_mos[0].mahsulot
-        MahsulotVarianti.objects.filter(pk=t.variant.pk).update(billz_sku=t.kalit)
-        return True
-    return False
+    m = ctx.mahsulotlar[nomi]
+    bosh = [x for x in mashinalar if (m.id, x) not in ctx.band]
+    if not bosh:
+        t.izoh = f"«{nomi}» ({', '.join(mashinalar)}) boshqa Billz tovariga bog'langan"[:300]
+        t.save(update_fields=["izoh"])
+        return False
+    for x in bosh:
+        ctx.band[(m.id, x)] = t.kalit
+    t.mahsulot = m
+    t.izoh = izoh[:300]
+    t.save(update_fields=["mahsulot", "izoh"])
+    t.avtomobillar.set([ctx.avtomobil[x] for x in bosh if x in ctx.avtomobil])
+    bogla(t, qoldiq_yoz=False)
+    return True
 
 
 def yangila():
@@ -98,20 +148,8 @@ def yangila():
     shop = billz.dokon_id()
     hozir = timezone.now()
 
-    mahsulot_nomlari, sku_mahsulot = {}, {}
-    for m in Mahsulot.objects.all():
-        mahsulot_nomlari.setdefault(_norm(m.nomi), []).append(m)
-        if (m.billz_sku or "").strip():
-            sku_mahsulot[m.billz_sku.strip()] = m
-    variant_nomlari, sku_variant = {}, {}
-    for v in MahsulotVarianti.objects.select_related("mahsulot", "avtomobil"):
-        if v.nomi:
-            variant_nomlari.setdefault(_norm(v.nomi), []).append(v)
-        if (v.billz_sku or "").strip():
-            sku_variant[v.billz_sku.strip()] = v
-
-    jami = yangi = boglandi = 0
-    korilgan = []
+    tovarlar = []
+    jami = yangi = 0
     for p in billz.tovarlar():
         jami += 1
         t, yaratildi = BillzTovar.objects.get_or_create(billz_id=p["id"], defaults={"nomi": p.get("name") or "?"})
@@ -124,13 +162,18 @@ def yangila():
         t.rasm_url = billz.rasm_url(p)[:500]
         t.billzda_bor = True
         t.yangilangan = hozir
-        if not t.mahsulot_id and _avto_bogla(t, mahsulot_nomlari, variant_nomlari, sku_mahsulot, sku_variant):
-            boglandi += 1
         t.save()
-        korilgan.append(t.pk)
-    BillzTovar.objects.exclude(pk__in=korilgan).update(billzda_bor=False, qoldiq=0)
+        tovarlar.append(t)
+    BillzTovar.objects.exclude(pk__in=[t.pk for t in tovarlar]).update(billzda_bor=False, qoldiq=0)
 
-    _qoldiqlarni_yoz(shop)
+    # Bog'lanmaganlarni avtomatik bog'lash: qoldig'i borlari birinchi (bir mashinaga ikki tovar to'g'ri kelsa)
+    ctx = _Kontekst()
+    boglandi = 0
+    for t in sorted((t for t in tovarlar if not t.mahsulot_id), key=lambda t: -t.qoldiq):
+        if _avto_bogla(t, ctx):
+            boglandi += 1
+
+    _qoldiqlarni_yoz()
     yashirildi = 0
     for m in Mahsulot.objects.prefetch_related("variantlar__avtomobil", "avtomobillar"):
         if not sotuvda_yangila(m):
@@ -144,16 +187,37 @@ def yangila():
 
 # ── Qo'lda bog'lash ────────────────────────────────────────────────
 @transaction.atomic
-def bogla(t):
-    """Admin BillzTovar'ga mahsulot/variant tanlaganda: saytdagi obyektga SKU va qoldiqni yozadi."""
-    if t.variant_id:
-        t.mahsulot_id = t.variant.mahsulot_id
-        BillzTovar.objects.filter(pk=t.pk).update(mahsulot_id=t.mahsulot_id)
-        MahsulotVarianti.objects.filter(pk=t.variant_id).update(billz_sku=t.kalit, billz_qoldiq=t.qoldiq)
+def bogla(t, qoldiq_yoz=True):
+    """BillzTovar'ning mahsulot / mashina turlari tanlovini saytga yozadi:
+    mashina turlari tanlangan bo'lsa — har biri uchun variant (bo'lmasa yaratiladi) ga, aks holda
+    mahsulotning o'ziga shu tovarning shtrix-kodi yoziladi. Avvalgi bog'lanishlar tozalanadi."""
+    kalit = t.kalit
+    mashinalar = list(t.avtomobillar.all()) if t.mahsulot_id else []
+    yangi_variantlar = []
+    if t.mahsulot_id and mashinalar:
+        for a in mashinalar:
+            v, _ = MahsulotVarianti.objects.get_or_create(mahsulot_id=t.mahsulot_id, avtomobil=a)
+            yangi_variantlar.append(v.pk)
+    # eski bog'lanishlarni tozalash (shu tovarning kaliti yozilgan, endi tanlanmagan joylar)
+    eski = set()
+    for v in MahsulotVarianti.objects.filter(billz_sku=kalit).exclude(pk__in=yangi_variantlar):
+        eski.add(v.mahsulot_id)
+        MahsulotVarianti.objects.filter(pk=v.pk).update(billz_sku="", billz_qoldiq=None)
+    asosiy_qs = Mahsulot.objects.filter(billz_sku=kalit)
+    if t.mahsulot_id and not mashinalar:
+        asosiy_qs = asosiy_qs.exclude(pk=t.mahsulot_id)
+    for m_id in asosiy_qs.values_list("pk", flat=True):
+        eski.add(m_id)
+    asosiy_qs.update(billz_sku="", billz_qoldiq=None)
+
+    if yangi_variantlar:
+        MahsulotVarianti.objects.filter(pk__in=yangi_variantlar).update(billz_sku=kalit, billz_qoldiq=t.qoldiq)
     elif t.mahsulot_id:
-        Mahsulot.objects.filter(pk=t.mahsulot_id).update(billz_sku=t.kalit, billz_qoldiq=t.qoldiq)
-    if t.mahsulot_id:
-        sotuvda_yangila(Mahsulot.objects.get(pk=t.mahsulot_id))
+        Mahsulot.objects.filter(pk=t.mahsulot_id).update(billz_sku=kalit, billz_qoldiq=t.qoldiq)
+    if qoldiq_yoz:
+        for m_id in eski | ({t.mahsulot_id} if t.mahsulot_id else set()):
+            m = Mahsulot.objects.prefetch_related("variantlar__avtomobil", "avtomobillar").get(pk=m_id)
+            sotuvda_yangila(m)
 
 
 def mahsulot_yarat(t):
@@ -217,13 +281,14 @@ def billzda_yarat(m):
         body["retail_price"] = m.narx
     env = billz._sorov("POST", "/v2/product", json=body, asinxron=True)
     billz_id = (env.get("data") or {}).get("id") or env.get("id")
-    Mahsulot.objects.filter(pk=m.pk).update(billz_sku=sku, billz_qoldiq=0)
-    m.billz_sku, m.billz_qoldiq = sku, 0
+    shtrix = body["barcode"]
+    Mahsulot.objects.filter(pk=m.pk).update(billz_sku=shtrix, billz_qoldiq=0)
+    m.billz_sku, m.billz_qoldiq = shtrix, 0
     t = None
     if billz_id:
         t, _ = BillzTovar.objects.update_or_create(
             billz_id=billz_id,
-            defaults={"nomi": m.nomi[:500], "sku": sku, "barcode": sku, "narx": m.narx or 0, "qoldiq": 0,
+            defaults={"nomi": m.nomi[:500], "sku": sku, "barcode": shtrix, "narx": m.narx or 0, "qoldiq": 0,
                       "mahsulot": m, "billzda_bor": True, "yangilangan": timezone.now()})
     sotuvda_yangila(m)
     logger.info("Billz: mahsulot #%s Billz'da yaratildi (%s)", m.pk, sku)

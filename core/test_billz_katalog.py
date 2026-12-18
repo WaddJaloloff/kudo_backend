@@ -3,7 +3,8 @@ from unittest import mock
 from django.test import override_settings
 
 from . import billz_katalog
-from .models import BillzTovar, Mahsulot, MahsulotVarianti
+from . import billz_moslash
+from .models import Avtomobil, BillzTovar, Mahsulot, MahsulotVarianti
 from .pricing import SavatXatosi, hisobla
 from .tests import BaseData
 
@@ -99,5 +100,46 @@ class BillzKatalogTests(BaseData):
         self.assertEqual((body["name"], body["sku"]), ("Yangi filtr", f"KUDO-{m.pk}"))
         self.assertEqual(body["shop_prices"], [{"shop_id": SHOP, "retail_price": 40000}])
         m.refresh_from_db()
-        self.assertEqual((m.billz_sku, m.billz_qoldiq, m.sotuvda), (f"KUDO-{m.pk}", 0, False))
+        self.assertEqual((m.billz_sku, m.billz_qoldiq, m.sotuvda), (body["barcode"], 0, False))
+        self.assertEqual(body["sku"], f"KUDO-{m.pk}")
         self.assertEqual(t.mahsulot, m)
+
+    def test_russian_name_links_product_and_car(self):
+        spark = Avtomobil.objects.create(nomi="Spark", slug="spark")
+        nexia = Avtomobil.objects.create(nomi="Nexia", slug="nexia")
+        amo = Mahsulot.objects.create(nomi="Amortizator oldi", tavsifi="t")
+        amo.avtomobillar.set([spark, nexia])
+        n = self.yangila([tovar("r1", "КУДО  Амортизатор Нексия передний", sku="-94187439", barcode="200001", qoldiq=0),
+                          tovar("r2", "КУДО амортизатор Спарк передний комп", sku="95032447", barcode="200002", qoldiq=3),
+                          tovar("r3", "KUDO Рычаг Cobalt левый", sku="95940539", barcode="200003")])
+        self.assertEqual(n["boglandi"], 2)
+        r3 = BillzTovar.objects.get(billz_id="r3")
+        self.assertIsNone(r3.mahsulot)
+        self.assertIn("mahsulot turi yo'q", r3.izoh)
+        v = MahsulotVarianti.objects.get(mahsulot=amo, avtomobil=nexia)
+        self.assertEqual((v.billz_sku, v.billz_qoldiq), ("200001", 0))
+        data = self.c.get(f"/api/products/{amo.id}/").json()
+        self.assertEqual(data["avtomobillar"], ["Spark"])
+        # qo'lda qayta bog'lash: r2 endi butun mahsulot uchun -> variantdagi kalit tozalanadi
+        r2 = BillzTovar.objects.get(billz_id="r2")
+        r2.avtomobillar.clear()
+        billz_katalog.bogla(r2)
+        self.assertEqual(MahsulotVarianti.objects.get(mahsulot=amo, avtomobil=spark).billz_sku, "")
+        amo.refresh_from_db()
+        self.assertEqual(amo.billz_sku, "200002")
+
+
+class BillzMoslashTests(BaseData):
+    MASH = {"Amortizator oldi": {"Nexia", "Nexia 3", "Spark"}, "Granata tashqi": {"Nexia SOHC", "Nexia DOHC", "Spark"},
+            "Benzonasos motorchik": {"Nexia", "Matiz"}, "Benzonasos Damas": {"Damas"},
+            "Svecha 3 kontakt": {"Nexia", "Damas", "Tico"}}
+
+    def test_cases(self):
+        m = billz_moslash.mosla
+        self.assertEqual(m("KUDO Амортизатор Нексия 3 передний комп", self.MASH)[:2], ("Amortizator oldi", ["Nexia 3"]))
+        self.assertEqual(m("КУДО  Граната наружная Нексия донс", self.MASH)[:2], ("Granata tashqi", ["Nexia DOHC"]))
+        self.assertEqual(m("Кудо Бензонасос Нексия/Матиз", self.MASH)[:2], ("Benzonasos motorchik", ["Nexia", "Matiz"]))
+        self.assertEqual(m("Кудо Бензонасос Дамас", self.MASH)[:2], ("Benzonasos Damas", ["Damas"]))
+        nomi, mash, _ = m("Кудо Свеча TICO/DAMAS/NEXIA SONS 3 контакт", self.MASH)
+        self.assertEqual((nomi, set(mash)), ("Svecha 3 kontakt", {"Tico", "Damas", "Nexia"}))
+        self.assertIsNone(m("KUDO Рычаг Cobalt левый", self.MASH)[0])

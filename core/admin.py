@@ -116,7 +116,7 @@ class MahsulotAdmin(admin.ModelAdmin):
         m = form.instance
         try:
             if billz_katalog.billzda_yarat(m):
-                self.message_user(request, f"Billz'da ham yaratildi: SKU {m.billz_sku}. Saytda ko'rinishi uchun "
+                self.message_user(request, f"Billz'da ham yaratildi: SKU KUDO-{m.pk}, shtrix-kod {m.billz_sku}. Saytda ko'rinishi uchun "
                                            "Billz'da tovarga kirim (приход) qiling.", level="warning")
         except billz.BillzXato as exc:
             self.message_user(request, f"Billz'da yaratib bo'lmadi: {exc}", level="error")
@@ -174,15 +174,15 @@ class BoglanganFilter(admin.SimpleListFilter):
 
 @admin.register(BillzTovar)
 class BillzTovarAdmin(admin.ModelAdmin):
-    list_display = ("rasm", "nomi", "sku", "barcode", "narx_som", "qoldiq_rangli", "mahsulot", "billzda_bor")
+    list_display = ("rasm", "nomi", "sku", "barcode", "narx_som", "qoldiq_rangli", "mahsulot", "mashinalar", "izoh")
     list_display_links = ("nomi",)
     list_editable = ("mahsulot",)
     list_filter = (BoglanganFilter, "billzda_bor")
     search_fields = ("nomi", "sku", "barcode", "mahsulot__nomi")
-    autocomplete_fields = ("mahsulot",)
-    fields = ("nomi", "sku", "barcode", "narx", "qoldiq", "rasm_katta", "mahsulot", "variant", "billzda_bor",
-              "yangilangan")
-    readonly_fields = ("nomi", "sku", "barcode", "narx", "qoldiq", "rasm_katta", "billzda_bor", "yangilangan")
+    autocomplete_fields = ("mahsulot", "avtomobillar")
+    fields = ("nomi", "sku", "barcode", "narx", "qoldiq", "rasm_katta", "mahsulot", "avtomobillar", "izoh",
+              "billzda_bor", "yangilangan")
+    readonly_fields = ("nomi", "sku", "barcode", "narx", "qoldiq", "rasm_katta", "izoh", "billzda_bor", "yangilangan")
     actions = ["saytga_qosh"]
     change_list_template = "admin/core/billztovar/change_list.html"
     list_per_page = 100
@@ -190,16 +190,23 @@ class BillzTovarAdmin(admin.ModelAdmin):
     def has_add_permission(self, request):
         return False  # tovarlar faqat Billz'dan keladi
 
-    def formfield_for_foreignkey(self, db_field, request, **kwargs):
-        if db_field.name == "variant":
-            kwargs["queryset"] = MahsulotVarianti.objects.select_related("mahsulot", "avtomobil")
-        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related("mahsulot").prefetch_related("avtomobillar")
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
+        if "mahsulot" in form.changed_data and not obj.mahsulot_id:
+            obj.avtomobillar.clear()
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
         from . import billz_katalog
-        if {"mahsulot", "variant"} & set(form.changed_data):
-            billz_katalog.bogla(obj)
+        if {"mahsulot", "avtomobillar"} & set(form.changed_data):
+            billz_katalog.bogla(form.instance)
+
+    @admin.display(description="Mashina turlari")
+    def mashinalar(self, obj):
+        return ", ".join(a.nomi for a in obj.avtomobillar.all()) or ("butun mahsulot" if obj.mahsulot_id else "—")
 
     @admin.display(description="Rasm")
     def rasm(self, obj):
