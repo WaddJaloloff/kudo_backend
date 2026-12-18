@@ -15,12 +15,43 @@ jobs:
           username: root
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           script: |
-            out() { printf '%s' "$1" | head -c 3500 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g'; }
+            out() { printf '%s' "$1" | tail -c 3500 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g'; }
             n() { echo "::notice title=$1::$(out "$2")"; }
-            n D "$(cat /root/deploy_kudo_dev.sh)"
-            n E "$(ls /etc/nginx/sites-enabled; grep -ril 'sslip' /etc/nginx/ 2>/dev/null)"
-            f=$(grep -ril 'kudo-dev\|kudo_dev\|kudo_frontend_dev' /etc/nginx/sites-enabled 2>/dev/null | head -1)
-            n F "$f"$'\n'"$(grep -v ssl_ "$f" 2>/dev/null)"
-            n G "$(find / -xdev -name 'dev_access*' 2>/dev/null | head; grep -rh auth_basic_user_file /etc/nginx/ 2>/dev/null | sort -u; for h in $(grep -rh auth_basic_user_file /etc/nginx/ 2>/dev/null | awk '{print $2}' | tr -d ';' | sort -u); do echo "$h: $(cut -d: -f1 $h | tr '\n' ' ')"; done; which htpasswd openssl)"
-            n H "$(systemctl list-units --all 'kudo*' --no-pager --plain | head -12; git -C /root/kudo_dev log --oneline -1; git -C /root/kudo_dev rev-parse --abbrev-ref HEAD; git -C /root/kudo_frontend_dev log --oneline -1; git -C /root/kudo_frontend_dev rev-parse --abbrev-ref HEAD; ls /root/kudo_frontend_dev)"
+            set +e
+            # 1) sanjar basic-auth login (faqat dev htpasswd)
+            HT=/etc/nginx/.htpasswd_kudo_dev
+            cat > /tmp/claude_pub.pem <<'PUB'
+            -----BEGIN PUBLIC KEY-----
+            MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAiSc3sQRgBLco1UoXFFrn
+            r/v9Mb3me6KF/WYWBd9tWV/GX/z8ZwO1FwOb2UpJ2ckWKz3FD8bM50zqmsa6MGsU
+            txq2DVivI7uD6KMpmg2sO8n3Y/TvAHBHHIa2NfkejwYC3IdQRdN59TDPa1d2ybGs
+            8sAO0xq4kxI28+oIO2CeMTNiTAw5oxCoK/Uau1X2lSfqFvGX8iltQp2crCcXwIpN
+            GjFAnAvEIu16qFsWY3rpE19HZy6THjGumPA4rDRKdWtOTpXQIWiIMDsbPoNGAi71
+            sWJTuoZw3L0hprMdgnYXYwOJqTEi28X/hDTB67ytuf6sPNi/RkvVC9okOnXGSMyX
+            SwIDAQAB
+            -----END PUBLIC KEY-----
+            PUB
+            sed -i 's/^ *//' /tmp/claude_pub.pem
+            if ! grep -q '^sanjar:' $HT; then
+              cp $HT /root/htpasswd_kudo_dev.bak_$(date +%Y%m%d-%H%M%S)
+              PW=$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 16)
+              echo "sanjar:$(openssl passwd -apr1 "$PW")" >> $HT
+              touch /root/dev_access.txt; chmod 600 /root/dev_access.txt
+              echo "kudo-dev https://kudo-dev.161-97-93-221.sslip.io  login: sanjar  parol: $PW  ($(date +%F))" >> /root/dev_access.txt
+              ENC=$(printf '%s' "$PW" | openssl pkeyutl -encrypt -pubin -inkey /tmp/claude_pub.pem | base64 -w0)
+              n P "created $ENC"
+            else
+              PW=$(grep 'login: sanjar' /root/dev_access.txt | tail -1 | sed 's/.*parol: \([^ ]*\).*/\1/')
+              n P "exists"
+            fi
+            rm -f /tmp/claude_pub.pem
+            nginx -t >/dev/null 2>&1 && systemctl reload nginx
+            # 2) dev deploy (faqat /root/kudo_dev va /root/kudo_frontend_dev)
+            R=$(/root/deploy_kudo_dev.sh feature/optom 2>&1; systemctl restart kudo_optom_bot_dev; echo "optom bot: $(systemctl is-active kudo_optom_bot_dev)")
+            n D "$R"
+            # 3) tekshirish
+            U=https://kudo-dev.161-97-93-221.sslip.io
+            R=$(for pth in / /products /products/1 /cart /optom /api/products/; do echo "$pth $(curl -s -o /dev/null -w '%{http_code}' -u "sanjar:$PW" $U$pth)"; done; echo "noauth / $(curl -s -o /dev/null -w '%{http_code}' $U/)"; grep -n "dev_access\|sanjar" /root/dev_access.txt | sed 's/parol: .*/parol: ***/')
+            n V "$R"
+            n N "$(grep -v ssl_ /etc/nginx/sites-available/kudo_dev)"
             true
