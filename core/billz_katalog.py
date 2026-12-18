@@ -97,6 +97,9 @@ class _Kontekst:
 def _avto_bogla(t, ctx):
     """True — bog'landi. t saqlangan bo'lishi kerak (avtomobillar M2M uchun)."""
     kalitlar = {t.sku.strip(), t.barcode.strip()} - {""}
+    istisno = [x.strip() for x in getattr(settings, "BILLZ_MOSLASH_ISTISNO", "").split(",") if x.strip()]
+    if any(t.sku.startswith(x) for x in istisno):
+        return False
     # 1) saytda shu SKU/shtrix-kod allaqachon yozilgan
     for k in kalitlar:
         if k in ctx.sku_variant:

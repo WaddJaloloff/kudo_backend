@@ -163,6 +163,7 @@ BILLZ_PAYMENT_TYPE_ID = os.getenv("BILLZ_PAYMENT_TYPE_ID", "")
 BILLZ_SOTUVNI_YOPISH = os.getenv("BILLZ_SOTUVNI_YOPISH", "True") == "True"  # yetkazilganda sotuvni yopish
 BILLZ_BRON_KUN = int(os.getenv("BILLZ_BRON_KUN", "30"))
 BILLZ_KATALOG_YANGILASH_DAQIQA = int(os.getenv("BILLZ_KATALOG_YANGILASH_DAQIQA", "10"))  # 0 — o'chiq
+BILLZ_MOSLASH_ISTISNO = os.getenv("BILLZ_MOSLASH_ISTISNO", "")  # avtomatik bog'lanmaydigan SKU boshlanishlari, vergul bilan
 BILLZ_MAHSULOT_YARATISH = os.getenv("BILLZ_MAHSULOT_YARATISH", "False") == "True"  # admin'da qo'shilsa Billz'da ham
 
 # ── Optom (ulgurji) do'kon — docs/OPTOM.md ─────────────────────────
