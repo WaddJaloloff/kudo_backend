@@ -18,8 +18,6 @@ jobs:
             out() { printf '%s' "$1" | tail -c 3500 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g'; }
             n() { echo "::notice title=$1::$(out "$2")"; }
             set +e
-            # 1) sanjar basic-auth login (faqat dev htpasswd)
-            HT=/etc/nginx/.htpasswd_kudo_dev
             cat > /tmp/claude_pub.pem <<'PUB'
             -----BEGIN PUBLIC KEY-----
             MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAiSc3sQRgBLco1UoXFFrn
@@ -32,26 +30,14 @@ jobs:
             -----END PUBLIC KEY-----
             PUB
             sed -i 's/^ *//' /tmp/claude_pub.pem
-            if ! grep -q '^sanjar:' $HT; then
-              cp $HT /root/htpasswd_kudo_dev.bak_$(date +%Y%m%d-%H%M%S)
-              PW=$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 16)
-              echo "sanjar:$(openssl passwd -apr1 "$PW")" >> $HT
-              touch /root/dev_access.txt; chmod 600 /root/dev_access.txt
-              echo "kudo-dev https://kudo-dev.161-97-93-221.sslip.io  login: sanjar  parol: $PW  ($(date +%F))" >> /root/dev_access.txt
-              ENC=$(printf '%s' "$PW" | openssl pkeyutl -encrypt -pubin -inkey /tmp/claude_pub.pem | base64 -w0)
-              n P "created $ENC"
-            else
-              PW=$(grep 'login: sanjar' /root/dev_access.txt | tail -1 | sed 's/.*parol: \([^ ]*\).*/\1/')
-              n P "exists"
-            fi
+            cd /root/kudo_dev
+            T=$(venv/bin/python manage.py shell -c "
+            from optom.models import OptomMijoz
+            n = OptomMijoz.objects.filter(ism__startswith='Test optom mijoz').count() + 1
+            m = OptomMijoz.objects.create(ism=f'Test optom mijoz {n}')
+            print(m.ism + '|' + m.token)
+            " 2>&1 | tail -1)
+            ENC=$(printf '%s' "${T#*|}" | openssl pkeyutl -encrypt -pubin -inkey /tmp/claude_pub.pem | base64 -w0)
+            n T "${T%%|*} $ENC"
             rm -f /tmp/claude_pub.pem
-            nginx -t >/dev/null 2>&1 && systemctl reload nginx
-            # 2) dev deploy (faqat /root/kudo_dev va /root/kudo_frontend_dev)
-            R=$(/root/deploy_kudo_dev.sh feature/optom 2>&1; systemctl restart kudo_optom_bot_dev; echo "optom bot: $(systemctl is-active kudo_optom_bot_dev)")
-            n D "$R"
-            # 3) tekshirish
-            U=https://kudo-dev.161-97-93-221.sslip.io
-            R=$(for pth in / /products /products/1 /cart /optom /api/products/; do echo "$pth $(curl -s -o /dev/null -w '%{http_code}' -u "sanjar:$PW" $U$pth)"; done; echo "noauth / $(curl -s -o /dev/null -w '%{http_code}' $U/)"; grep -n "dev_access\|sanjar" /root/dev_access.txt | sed 's/parol: .*/parol: ***/')
-            n V "$R"
-            n N "$(grep -v ssl_ /etc/nginx/sites-available/kudo_dev)"
             true
