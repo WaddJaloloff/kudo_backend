@@ -9,12 +9,27 @@ class SavatXatosi(ValueError):
     pass
 
 
-def mashina_turlari(mahsulot):
-    """Mahsulotning barcha mashina turlari: avval asosiy mahsulotniki, keyin alohida variantlar."""
-    nomlar = [a.nomi for a in mahsulot.avtomobillar.all()]
-    for v in mahsulot.variantlar.all():
-        if v.avtomobil.nomi not in nomlar:
-            nomlar.append(v.avtomobil.nomi)
+def _mavjud(qoldiq):
+    return qoldiq is None or qoldiq > 0
+
+
+def _variant_qoldigi(v, mahsulot):
+    return v.billz_qoldiq if (v.billz_sku or "").strip() else mahsulot.billz_qoldiq
+
+
+def mashina_turlari(mahsulot, faqat_mavjud=True):
+    """Mahsulotning mashina turlari: avval asosiy mahsulotniki, keyin alohida variantlar.
+    faqat_mavjud=True — Billz'da qoldig'i tugaganlari chiqarib tashlanadi."""
+    variantlar = {v.avtomobil.nomi: v for v in mahsulot.variantlar.all()}
+    nomlar = []
+    for a in mahsulot.avtomobillar.all():
+        v = variantlar.get(a.nomi)
+        qoldiq = _variant_qoldigi(v, mahsulot) if v else mahsulot.billz_qoldiq
+        if not faqat_mavjud or _mavjud(qoldiq):
+            nomlar.append(a.nomi)
+    for nomi, v in variantlar.items():
+        if nomi not in nomlar and (not faqat_mavjud or _mavjud(_variant_qoldigi(v, mahsulot))):
+            nomlar.append(nomi)
     return nomlar
 
 
@@ -42,11 +57,19 @@ def hisobla(items):
             raise SavatXatosi(f"Noto'g'ri miqdor: {m.nomi}")
 
         mashina = (item.get("mashina_turi") or "").strip()
+        hammasi = mashina_turlari(m, faqat_mavjud=False)
         avtolar = mashina_turlari(m)
-        if avtolar and mashina not in avtolar:
+        if hammasi and mashina in hammasi and mashina not in avtolar:
+            raise SavatXatosi(f"«{m.nomi}» ({mashina}) omborda tugagan")
+        if hammasi and mashina not in hammasi:
             raise SavatXatosi(f"Mashina turini tanlang: {m.nomi}")
 
         v = variantlar.get((m.id, mashina)) if mashina else None
+        qoldiq = _variant_qoldigi(v, m) if v else m.billz_qoldiq
+        if not hammasi and not _mavjud(qoldiq):
+            raise SavatXatosi(f"«{m.nomi}» omborda tugagan")
+        if qoldiq is not None and soni > qoldiq:
+            raise SavatXatosi(f"«{m.nomi}»: omborda faqat {qoldiq} dona qoldi")
         nomi = v.amaldagi_nomi if v else m.nomi
         narx = v.amaldagi_narx if v else m.narx
         summa = (narx or 0) * soni

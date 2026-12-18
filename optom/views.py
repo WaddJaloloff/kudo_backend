@@ -59,6 +59,8 @@ class KatalogView(_Mijoz):
                 "narx_dona": m.narx_dona,
                 "pachka_soni": m.pachka_soni,
                 "pachka_narx": m.pachka_narx,
+                "omborda": m.omborda,
+                "keladi_sana": m.keladi_sana.isoformat() if m.keladi_sana and not m.omborda else None,
             } for m in qs],
         })
 

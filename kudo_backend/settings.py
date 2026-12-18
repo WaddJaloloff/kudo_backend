@@ -162,6 +162,8 @@ BILLZ_CASHBOX_ID = os.getenv("BILLZ_CASHBOX_ID", "")
 BILLZ_PAYMENT_TYPE_ID = os.getenv("BILLZ_PAYMENT_TYPE_ID", "")
 BILLZ_SOTUVNI_YOPISH = os.getenv("BILLZ_SOTUVNI_YOPISH", "True") == "True"  # yetkazilganda sotuvni yopish
 BILLZ_BRON_KUN = int(os.getenv("BILLZ_BRON_KUN", "30"))
+BILLZ_KATALOG_YANGILASH_DAQIQA = int(os.getenv("BILLZ_KATALOG_YANGILASH_DAQIQA", "10"))  # 0 — o'chiq
+BILLZ_MAHSULOT_YARATISH = os.getenv("BILLZ_MAHSULOT_YARATISH", "False") == "True"  # admin'da qo'shilsa Billz'da ham
 
 # ── Optom (ulgurji) do'kon — docs/OPTOM.md ─────────────────────────
 OPTOM_BOT_TOKEN = os.getenv("OPTOM_BOT_TOKEN", "")          # bo'sh bo'lsa ORDER_BOT_TOKEN ishlatiladi
@@ -198,7 +200,7 @@ JAZZMIN_SETTINGS = {
     # Menyu bo'limlari (core/admin.py dagi ADMIN_BOLIMLARI) va tartibi
     "order_with_respect_to": [
         "savdo", "savdo.buyurtma", "savdo.botmijoz", "savdo.paymetranzaksiya",
-        "katalog", "katalog.mahsulot", "katalog.mahsulotkategoriya", "katalog.avtomobil",
+        "katalog", "katalog.mahsulot", "katalog.billztovar", "katalog.mahsulotkategoriya", "katalog.avtomobil",
         "optom", "optom.optomariza", "optom.optommijoz", "optom.optommahsulot", "optom.optomchegirma",
         "optom.optomtolov",
         "himoya", "himoya.tasdiqlovchiset", "himoya.telegramfoydalanuvchi",
@@ -211,6 +213,7 @@ JAZZMIN_SETTINGS = {
         "savdo.paymetranzaksiya": "fas fa-credit-card",
         "katalog": "fas fa-boxes",
         "katalog.mahsulot": "fas fa-box",
+        "katalog.billztovar": "fas fa-link",
         "katalog.mahsulotkategoriya": "fas fa-tags",
         "katalog.avtomobil": "fas fa-car",
         "optom": "fas fa-warehouse",

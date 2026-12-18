@@ -2,6 +2,8 @@ from django.contrib import admin
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 from django.http import HttpResponse
+from django.shortcuts import redirect
+from django.urls import path
 from openpyxl import Workbook
 from .models import (
     Avtomobil,
@@ -16,6 +18,7 @@ from .models import (
     MahsulotVarianti,
     BotMijoz,
     PaymeTranzaksiya,
+    BillzTovar,
 )
 from .forms import MahsulotAdminForm, MahsulotVariantiForm
 from .pricing import som
@@ -62,10 +65,11 @@ class MahsulotVariantiInline(admin.StackedInline):
 @admin.register(Mahsulot)
 class MahsulotAdmin(admin.ModelAdmin):
     form = MahsulotAdminForm
-    list_display = ('id', 'rasm_preview', 'nomi', 'mahsulot_kategoriyasi', 'get_avtomobillar', 'narx', 'yaratilgan_vaqti')
+    list_display = ('id', 'rasm_preview', 'nomi', 'mahsulot_kategoriyasi', 'get_avtomobillar', 'narx',
+                    'ombor', 'sotuvda', 'yaratilgan_vaqti')
     list_display_links = ('id', 'rasm_preview', 'nomi')
-    search_fields = ('nomi', 'tavsifi')
-    list_filter = ('mahsulot_kategoriyasi', 'avtomobillar')
+    search_fields = ('nomi', 'tavsifi', 'billz_sku')
+    list_filter = ('sotuvda', 'mahsulot_kategoriyasi', 'avtomobillar')
     autocomplete_fields = ('avtomobillar',)
     inlines = [MahsulotVariantiInline, MahsulotXususiyatiInline]
 
@@ -108,6 +112,26 @@ class MahsulotAdmin(admin.ModelAdmin):
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
         form.rasmlarni_saqla(form.instance)
+        from . import billz, billz_katalog
+        m = form.instance
+        try:
+            if billz_katalog.billzda_yarat(m):
+                self.message_user(request, f"Billz'da ham yaratildi: SKU {m.billz_sku}. Saytda ko'rinishi uchun "
+                                           "Billz'da tovarga kirim (приход) qiling.", level="warning")
+        except billz.BillzXato as exc:
+            self.message_user(request, f"Billz'da yaratib bo'lmadi: {exc}", level="error")
+        # SKU qo'lda o'zgartirilgan bo'lishi mumkin — qoldiq va ko'rinish qayta hisoblanadi
+        if change and "billz_sku" in form.changed_data and not (m.billz_sku or "").strip():
+            Mahsulot.objects.filter(pk=m.pk).update(billz_qoldiq=None)
+            m.billz_qoldiq = None
+        billz_katalog.sotuvda_yangila(Mahsulot.objects.get(pk=m.pk))
+
+    @admin.display(description="Billz qoldig'i")
+    def ombor(self, obj):
+        if obj.billz_qoldiq is None:
+            return "—"
+        rang = "#16a34a" if obj.billz_qoldiq > 0 else "#dc2626"
+        return format_html('<b style="color:{}">{}</b>', rang, obj.billz_qoldiq)
 
     def save_formset(self, request, form, formset, change):
         super().save_formset(request, form, formset, change)
@@ -130,6 +154,99 @@ class MahsulotAdmin(admin.ModelAdmin):
                                rasm.rasm.url)
         return "—"
     rasm_preview.short_description = "Rasm"
+
+
+# 🔗 Billz tovarlari — saytdagi mahsulotlar bilan bog'lash
+class BoglanganFilter(admin.SimpleListFilter):
+    title = "Bog'langanmi"
+    parameter_name = "boglangan"
+
+    def lookups(self, request, model_admin):
+        return (("ha", "Bog'langan"), ("yoq", "Bog'lanmagan"))
+
+    def queryset(self, request, queryset):
+        if self.value() == "ha":
+            return queryset.filter(mahsulot__isnull=False)
+        if self.value() == "yoq":
+            return queryset.filter(mahsulot__isnull=True)
+        return queryset
+
+
+@admin.register(BillzTovar)
+class BillzTovarAdmin(admin.ModelAdmin):
+    list_display = ("rasm", "nomi", "sku", "barcode", "narx_som", "qoldiq_rangli", "mahsulot", "billzda_bor")
+    list_display_links = ("nomi",)
+    list_editable = ("mahsulot",)
+    list_filter = (BoglanganFilter, "billzda_bor")
+    search_fields = ("nomi", "sku", "barcode", "mahsulot__nomi")
+    autocomplete_fields = ("mahsulot",)
+    fields = ("nomi", "sku", "barcode", "narx", "qoldiq", "rasm_katta", "mahsulot", "variant", "billzda_bor",
+              "yangilangan")
+    readonly_fields = ("nomi", "sku", "barcode", "narx", "qoldiq", "rasm_katta", "billzda_bor", "yangilangan")
+    actions = ["saytga_qosh"]
+    change_list_template = "admin/core/billztovar/change_list.html"
+    list_per_page = 100
+
+    def has_add_permission(self, request):
+        return False  # tovarlar faqat Billz'dan keladi
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "variant":
+            kwargs["queryset"] = MahsulotVarianti.objects.select_related("mahsulot", "avtomobil")
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        from . import billz_katalog
+        if {"mahsulot", "variant"} & set(form.changed_data):
+            billz_katalog.bogla(obj)
+
+    @admin.display(description="Rasm")
+    def rasm(self, obj):
+        if not obj.rasm_url:
+            return "—"
+        return format_html('<img src="{}" width="44" height="44" style="object-fit:contain;border-radius:6px">',
+                           obj.rasm_url)
+
+    @admin.display(description="Rasm")
+    def rasm_katta(self, obj):
+        return format_html('<img src="{}" width="160">', obj.rasm_url) if obj.rasm_url else "—"
+
+    @admin.display(description="Narx", ordering="narx")
+    def narx_som(self, obj):
+        return som(obj.narx) if obj.narx else "—"
+
+    @admin.display(description="Qoldiq", ordering="qoldiq")
+    def qoldiq_rangli(self, obj):
+        rang = "#16a34a" if obj.qoldiq > 0 else "#dc2626"
+        return format_html('<b style="color:{}">{}</b>', rang, obj.qoldiq)
+
+    @admin.action(description="Tanlanganlarni saytga yangi mahsulot sifatida qo'shish")
+    def saytga_qosh(self, request, queryset):
+        from . import billz_katalog
+        n = 0
+        for t in queryset.filter(mahsulot__isnull=True):
+            billz_katalog.mahsulot_yarat(t)
+            n += 1
+        self.message_user(request, f"{n} ta mahsulot saytga qo'shildi (mashina turi va kategoriyasini kiriting)")
+
+    def get_urls(self):
+        return [path("yangila/", self.admin_site.admin_view(self.yangila_view), name="core_billz_yangila")] \
+            + super().get_urls()
+
+    def yangila_view(self, request):
+        from . import billz, billz_katalog
+        if request.method == "POST":
+            try:
+                n = billz_katalog.yangila()
+                self.message_user(
+                    request,
+                    f"Billz'dan {n['jami']} ta tovar olindi: {n['yangi']} ta yangi, {n['boglandi']} ta avtomatik "
+                    f"bog'landi, {n['boglanmagan']} ta bog'lanmagan. Qoldig'i tugagani uchun saytda yashirin: "
+                    f"{n['yashirildi']} ta mahsulot.")
+            except billz.BillzXato as exc:
+                self.message_user(request, f"Billz xatosi: {exc}", level="error")
+        return redirect("admin:core_billztovar_changelist")
 
 
 # 🏷 Etiketka set
@@ -281,7 +398,7 @@ admin.site.index_template = "admin/kudo_index.html"
 # 🗂 Chap menyuni bo'limlarga ajratish (bitta "Core" o'rniga)
 ADMIN_BOLIMLARI = [
     ("savdo", "Savdo", ["Buyurtma", "BotMijoz", "PaymeTranzaksiya"]),
-    ("katalog", "Katalog", ["Mahsulot", "MahsulotKategoriya", "Avtomobil"]),
+    ("katalog", "Katalog", ["Mahsulot", "BillzTovar", "MahsulotKategoriya", "Avtomobil"]),
     ("himoya", "Himoya (etiketkalar)", ["TasdiqlovchiSet", "TelegramFoydalanuvchi"]),
 ]
 _asl_get_app_list = admin.site.get_app_list

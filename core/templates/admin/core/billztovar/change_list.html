@@ -1,0 +1,16 @@
+{% extends "admin/change_list.html" %}
+{% block result_list %}
+<div class="mb-3">
+  <form method="post" action="{% url 'admin:core_billz_yangila' %}" style="display:inline"
+        onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').innerText='Billz\'dan olinmoqda...'">
+    {% csrf_token %}
+    <button class="btn btn-sm btn-primary">Billz'dan yangilash va avtomatik bog'lash</button>
+  </form>
+  <div class="text-muted small mt-2">
+    Bog'lanmagan tovarga «Saytdagi mahsulot» ustunidan mahsulotni tanlab, pastdagi «Saqlash» ni bosing.
+    Saytda yo'q tovarni qo'shish uchun belgilab, «Tanlanganlarni saytga yangi mahsulot sifatida qo'shish» amalini tanlang.
+    Billz'da qoldig'i 0 bo'lgan mahsulot donalik katalogda ko'rinmaydi.
+  </div>
+</div>
+{{ block.super }}
+{% endblock %}

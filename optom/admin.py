@@ -98,14 +98,15 @@ class OptomMijozAdmin(admin.ModelAdmin):
 # ── Katalog ─────────────────────────────────────────────────────────
 @admin.register(OptomMahsulot)
 class OptomMahsulotAdmin(admin.ModelAdmin):
-    list_display = ("rasm_kichik", "nomi", "narx_dona", "pachka_soni", "pachka_narxi", "billz_qoldiq", "faol", "tartib")
+    list_display = ("rasm_kichik", "nomi", "narx_dona", "pachka_soni", "pachka_narxi", "billz_qoldiq", "keladi_sana",
+                    "faol", "tartib")
     list_display_links = ("rasm_kichik", "nomi")
-    list_editable = ("narx_dona", "pachka_soni", "faol", "tartib")
+    list_editable = ("narx_dona", "pachka_soni", "keladi_sana", "faol", "tartib")
     list_filter = ("faol",)
     search_fields = ("nomi", "billz_sku", "mahsulot__nomi")
     autocomplete_fields = ("mahsulot",)
     fields = ("mahsulot", "nomi", "rasm", "rasm_katta", "narx_dona", "pachka_soni", "billz_sku", "billz_qoldiq",
-              "billz_yangilangan", "faol", "tartib")
+              "keladi_sana", "billz_yangilangan", "faol", "tartib")
     readonly_fields = ("rasm_katta", "billz_qoldiq", "billz_yangilangan")
     change_list_template = "admin/optom/optommahsulot/change_list.html"
     list_per_page = 200

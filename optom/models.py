@@ -73,9 +73,17 @@ class OptomMahsulot(models.Model):
     rasm_url = models.URLField("Billz rasmi", max_length=500, blank=True, default="")
     billz_qoldiq = models.IntegerField("Billz qoldig'i (dona)", null=True, blank=True)
     billz_yangilangan = models.DateTimeField("Billz'dan yangilangan", null=True, blank=True)
+    keladi_sana = models.DateField(
+        "Qachon keladi", null=True, blank=True,
+        help_text="Omborda yo'q bo'lsa mijozga ko'rsatiladi: «Omborda yo'q, 25-dekabrda keladi»",
+    )
 
     def __str__(self):
         return self.nomi
+
+    @property
+    def omborda(self):
+        return self.billz_qoldiq is None or self.billz_qoldiq > 0
 
     @property
     def pachka_narx(self):

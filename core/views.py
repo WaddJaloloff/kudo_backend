@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
+from . import billz_katalog
 from .models import Avtomobil, Buyurtma, Mahsulot, MahsulotKategoriya
 from .pricing import SavatXatosi, hisobla
 from .serializers import (
@@ -32,7 +33,8 @@ class MahsulotViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = MahsulotSerializer
 
     def get_queryset(self):
-        qs = (Mahsulot.objects.all()
+        billz_katalog.kerak_bolsa_fonda()
+        qs = (Mahsulot.objects.filter(sotuvda=True)
               .prefetch_related("rasmlar", "xususiyatlar", "avtomobillar",
                                 "variantlar__avtomobil", "variantlar__mahsulot", "variantlar__rasmlar")
               .select_related("mahsulot_kategoriyasi"))

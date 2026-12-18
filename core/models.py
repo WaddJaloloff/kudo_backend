@@ -58,6 +58,11 @@ class Mahsulot(models.Model):
         "Billz SKU", max_length=100, blank=True, default="",
         help_text="Billz'dagi tovar artikuli (SKU) yoki shtrix-kodi — buyurtmada ombor qoldig'i shu tovardan kamayadi",
     )
+    billz_qoldiq = models.IntegerField("Billz qoldig'i", null=True, blank=True, editable=False)
+    sotuvda = models.BooleanField(
+        "Saytda ko'rinadi", default=True, editable=False,
+        help_text="Billz'da qoldiq tugasa avtomatik o'chadi, qoldiq kelsa yana yoqiladi",
+    )
     yaratilgan_vaqti = models.DateTimeField("Yaratilgan vaqti", auto_now_add=True)
 
     def __str__(self):
@@ -168,6 +173,7 @@ class MahsulotVarianti(models.Model):
     narx = models.PositiveIntegerField("Narxi (so'm)", null=True, blank=True, help_text="Bo'sh qolsa — mahsulot narxi")
     billz_sku = models.CharField("Billz SKU", max_length=100, blank=True, default="",
                                  help_text="Bo'sh qolsa — mahsulotning Billz SKU'si")
+    billz_qoldiq = models.IntegerField("Billz qoldig'i", null=True, blank=True, editable=False)
 
     def __str__(self):
         return f"{self.mahsulot.nomi} — {self.avtomobil.nomi}"
@@ -307,3 +313,39 @@ class PaymeTranzaksiya(models.Model):
     class Meta:
         verbose_name = "Payme tranzaksiyasi"
         verbose_name_plural = "Payme tranzaksiyalari"
+
+
+class BillzTovar(models.Model):
+    """Billz katalogidagi tovar nusxasi — saytdagi mahsulot yoki mashina turi bilan bog'lash uchun."""
+
+    billz_id = models.CharField("Billz ID", max_length=64, unique=True)
+    nomi = models.CharField("Nomi", max_length=500)
+    sku = models.CharField("SKU", max_length=200, blank=True, default="")
+    barcode = models.CharField("Shtrix-kod", max_length=200, blank=True, default="")
+    narx = models.PositiveIntegerField("Chakana narx", default=0)
+    qoldiq = models.IntegerField("Qoldiq", default=0)
+    rasm_url = models.URLField("Rasm", max_length=500, blank=True, default="")
+    mahsulot = models.ForeignKey(
+        Mahsulot, on_delete=models.SET_NULL, null=True, blank=True, related_name="billz_tovarlar",
+        verbose_name="Saytdagi mahsulot",
+    )
+    variant = models.ForeignKey(
+        MahsulotVarianti, on_delete=models.SET_NULL, null=True, blank=True, related_name="billz_tovarlar",
+        verbose_name="Mashina turi (variant)",
+        help_text="Tovar mahsulotning faqat bitta mashina turiga tegishli bo'lsa",
+    )
+    billzda_bor = models.BooleanField("Billz'da bor", default=True)
+    yangilangan = models.DateTimeField("Yangilangan", null=True, blank=True)
+
+    def __str__(self):
+        return f"{self.nomi} ({self.kalit or '—'})"
+
+    @property
+    def kalit(self):
+        """Saytdagi billz_sku ga yoziladigan qiymat: SKU, bo'lmasa shtrix-kod."""
+        return (self.sku or self.barcode).strip()
+
+    class Meta:
+        verbose_name = "Billz tovari"
+        verbose_name_plural = "Billz tovarlari (bog'lash)"
+        ordering = ["nomi"]
