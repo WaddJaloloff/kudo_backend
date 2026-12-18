@@ -14,6 +14,27 @@ from .models import OptomMijoz
 
 
 CHEKLANGAN = "Kirishingiz cheklangan. KUDO menejeriga murojaat qiling."
+ADMIN_HAVOLA = "https://t.me/KUDO_UZB"
+BAND = f"Bu kod avval ishlatilgan. Admindan yangi kod oling! {ADMIN_HAVOLA}"
+TELEGRAM_KERAK = "Iltimos, kodni KUDO Optom botidagi «Optom do'kon» tugmasi orqali kiriting."
+# Webview ochiq turgan paytda initData eskirib qolmasin
+TG_MUDDAT = 30 * 24 * 3600
+
+
+def _bot_token():
+    from .xizmat import optom_bot_token
+    return optom_bot_token()
+
+
+def telegram_foydalanuvchi(request):
+    """X-Optom-Tg sarlavhasidagi (yoki body'dagi) Telegram initData'dan tekshirilgan user dict."""
+    init_data = request.META.get("HTTP_X_OPTOM_TG") or ""
+    return telegram_tekshir(init_data, _bot_token(), max_yosh=TG_MUDDAT)
+
+
+def boshqa_telegram(mijoz, user):
+    """Kod boshqa Telegram akkauntga bog'langanmi (bir kod — bitta Telegram)."""
+    return bool(mijoz.telegram_id and (not user or int(user.get("id") or 0) != mijoz.telegram_id))
 
 
 class OptomFoydalanuvchi:
@@ -36,6 +57,8 @@ class TokenAuth(authentication.BaseAuthentication):
             raise exceptions.AuthenticationFailed("Kod noto'g'ri. Iltimos, tekshirib qayta kiriting.")
         if not mijoz.faol:
             raise exceptions.AuthenticationFailed(CHEKLANGAN)
+        if _bot_token() and boshqa_telegram(mijoz, telegram_foydalanuvchi(request)):
+            raise exceptions.AuthenticationFailed(BAND)
         return OptomFoydalanuvchi(mijoz), token
 
     def authenticate_header(self, request):
@@ -79,11 +102,10 @@ def telegram_tekshir(init_data, bot_token, max_yosh=24 * 3600):
         return None
 
 
-def kirish_qayd(mijoz, init_data, bot_token):
-    """Kirishni qayd etadi; Telegram ma'lumoti to'g'ri bo'lsa — xabar yuborish uchun telegram_id bog'lanadi."""
+def kirish_qayd(mijoz, user):
+    """Kirishni qayd etadi; Telegram ma'lumoti bo'lsa — kod shu Telegram akkauntga bog'lanadi."""
     mijoz.oxirgi_kirish = timezone.now()
     maydonlar = ["oxirgi_kirish"]
-    user = telegram_tekshir(init_data, bot_token)
     if user and user.get("id"):
         mijoz.telegram_id = int(user["id"])
         mijoz.telegram_username = f"@{user['username']}" if user.get("username") else ""

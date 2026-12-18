@@ -87,12 +87,15 @@ class OptomMijozAdmin(admin.ModelAdmin):
         n = queryset.update(faol=True)
         self.message_user(request, f"{n} ta mijoz yana kira oladi")
 
-    @admin.action(description="Yangi token berish (eskisi ishlamay qoladi)")
+    @admin.action(description="Yangi token berish (eskisi ishlamay qoladi, Telegram bog'lanishi ham bekor bo'ladi)")
     def token_yangilash(self, request, queryset):
         for m in queryset:
             m.token = yangi_token()
-            m.save(update_fields=["token"])
-        self.message_user(request, f"{queryset.count()} ta mijozga yangi token berildi")
+            m.telegram_id = None
+            m.telegram_username = ""
+            m.save(update_fields=["token", "telegram_id", "telegram_username"])
+        self.message_user(request, f"{queryset.count()} ta mijozga yangi token berildi. Yangi kod birinchi "
+                                   f"kiritilgan Telegram akkauntga bog'lanadi.")
 
 
 # ── Katalog ─────────────────────────────────────────────────────────

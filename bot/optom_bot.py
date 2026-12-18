@@ -82,6 +82,9 @@ def boshqa(m):
         if not mijoz.faol:
             bot.send_message(m.chat.id, "Kirishingiz cheklangan. KUDO menejeriga murojaat qiling.")
             return
+        if mijoz.telegram_id and mijoz.telegram_id != m.from_user.id:
+            bot.send_message(m.chat.id, "Bu kod avval ishlatilgan. Admindan yangi kod oling!\nhttps://t.me/KUDO_UZB")
+            return
         mijoz.telegram_id = m.from_user.id
         mijoz.telegram_username = f"@{m.from_user.username}" if m.from_user.username else ""
         mijoz.save(update_fields=["telegram_id", "telegram_username"])

@@ -3,7 +3,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import billz_narx, tolov, xizmat
-from .auth import CHEKLANGAN, KirishThrottle, MijozKerak, TokenAuth, kirish_qayd
+from .auth import (BAND, CHEKLANGAN, TELEGRAM_KERAK, TG_MUDDAT, KirishThrottle, MijozKerak, TokenAuth,
+                   boshqa_telegram, kirish_qayd, telegram_tekshir)
 from .models import OptomAriza, OptomChegirma, OptomMahsulot, OptomMijoz, chegirma_foizi
 
 
@@ -41,7 +42,15 @@ class KirishView(APIView):
         if not mijoz or not mijoz.faol:
             return Response({"detail": CHEKLANGAN if mijoz else "Kod noto'g'ri. Iltimos, tekshirib qayta kiriting."},
                             status=status.HTTP_401_UNAUTHORIZED)
-        kirish_qayd(mijoz, str(request.data.get("init_data") or ""), xizmat.optom_bot_token())
+        bot_token = xizmat.optom_bot_token()
+        user = telegram_tekshir(str(request.data.get("init_data") or ""), bot_token, max_yosh=TG_MUDDAT)
+        if bot_token:
+            # Bir kod — bitta Telegram akkaunt. Kod faqat Telegram ichida (bot orqali) kiritiladi.
+            if boshqa_telegram(mijoz, user):
+                return Response({"detail": BAND, "band": True}, status=status.HTTP_403_FORBIDDEN)
+            if not user:
+                return Response({"detail": TELEGRAM_KERAK}, status=status.HTTP_403_FORBIDDEN)
+        kirish_qayd(mijoz, user)
         return Response({"mijoz": _mijoz_json(mijoz)})
 
 

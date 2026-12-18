@@ -88,6 +88,36 @@ class TokenTests(Asos):
         self.mijoz.refresh_from_db()
         self.assertEqual(self.mijoz.telegram_id, 555)
 
+    def test_bir_kod_bitta_telegram(self):
+        bot = "123:ABC"
+
+        def init(uid):
+            data = {"auth_date": str(int(time.time())), "user": json.dumps({"id": uid})}
+            satr = "\n".join(f"{k}={v}" for k, v in sorted(data.items()))
+            sir = hmac.new(b"WebAppData", bot.encode(), hashlib.sha256).digest()
+            data["hash"] = hmac.new(sir, satr.encode(), hashlib.sha256).hexdigest()
+            return urlencode(data)
+
+        with override_settings(OPTOM_BOT_TOKEN=bot):
+            # Telegram'siz (brauzerda) kirib bo'lmaydi
+            r = self.c.post("/api/optom/kirish/", {"token": self.mijoz.token}, format="json")
+            self.assertEqual(r.status_code, 403)
+            # Birinchi Telegram akkaunt bog'lanadi
+            r = self.c.post("/api/optom/kirish/", {"token": self.mijoz.token, "init_data": init(1)}, format="json")
+            self.assertEqual(r.status_code, 200)
+            # Ikkinchi akkaunt: "avval ishlatilgan"
+            r = self.c.post("/api/optom/kirish/", {"token": self.mijoz.token, "init_data": init(2)}, format="json")
+            self.assertEqual(r.status_code, 403)
+            self.assertIn("avval ishlatilgan", r.json()["detail"])
+            self.assertIn("t.me/KUDO_UZB", r.json()["detail"])
+            # API so'rovlari ham faqat o'sha akkauntdan
+            self.c.credentials(HTTP_X_OPTOM_TOKEN=self.mijoz.token, HTTP_X_OPTOM_TG=init(1))
+            self.assertEqual(self.c.get("/api/optom/katalog/").status_code, 200)
+            self.c.credentials(HTTP_X_OPTOM_TOKEN=self.mijoz.token, HTTP_X_OPTOM_TG=init(2))
+            self.assertEqual(self.c.get("/api/optom/katalog/").status_code, 401)
+            self.c.credentials(HTTP_X_OPTOM_TOKEN=self.mijoz.token)
+            self.assertEqual(self.c.get("/api/optom/katalog/").status_code, 401)
+
 
 class KatalogTests(Asos):
     def test_katalog(self):
