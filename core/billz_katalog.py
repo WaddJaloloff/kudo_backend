@@ -177,6 +177,29 @@ def mahsulot_yarat(t):
 
 
 # ── Saytdan Billz'ga ───────────────────────────────────────────────
+def ean13(n):
+    """Sayt mahsuloti uchun ichki shtrix-kod: 29 + 10 xonali ID + nazorat raqami."""
+    asos = f"29{int(n):010d}"
+    summa = sum(int(r) * (3 if i % 2 else 1) for i, r in enumerate(asos))
+    return asos + str((10 - summa % 10) % 10)
+
+
+_malumotnoma = {}
+
+
+def _majburiy_maydonlar():
+    """Billz POST /v2/product ularsiz 500 qaytaradi: tovar turi («Товар») va standart o'lchov birligi."""
+    if not _malumotnoma:
+        turlar = billz._sorov("GET", "/v2/product-type", params={"limit": 50}).get("product_types") or []
+        tur = next((t for t in turlar if (t.get("name") or "").lower() in ("товар", "tovar", "product")),
+                   turlar[0] if turlar else None)
+        birliklar = billz._sorov("GET", "/v2/measurement-unit", params={"limit": 50}).get("measurement_units") or []
+        birlik = next((b for b in birliklar if b.get("is_default")), birliklar[0] if birliklar else None)
+        _malumotnoma.update({"product_type_id": (tur or {}).get("id", ""),
+                             "measurement_unit_id": (birlik or {}).get("id", "")})
+    return {k: v for k, v in _malumotnoma.items() if v}
+
+
 def billzda_yarat(m):
     """Admin'da qo'shilgan, SKU'si yo'q mahsulotni Billz'da yaratadi (qoldiq 0, narx saytdagidek).
     SKU: KUDO-<id>. Natija: BillzTovar yoki None (o'chiq bo'lsa)."""
@@ -186,8 +209,9 @@ def billzda_yarat(m):
         return None
     shop = billz.dokon_id()
     sku = f"KUDO-{m.pk}"
-    body = {"name": m.nomi, "sku": sku, "barcode": sku, "description": m.tavsifi or "",
-            "measurement_type": "COUNTABLE"}
+    body = {"name": m.nomi, "sku": sku, "barcode": ean13(m.pk), "description": m.tavsifi or "",
+            "measurement_type": "COUNTABLE", "is_variative": False, "is_divisible": False,
+            **_majburiy_maydonlar()}
     if m.narx:
         body["shop_prices"] = [{"shop_id": shop, "retail_price": m.narx}]
         body["retail_price"] = m.narx

@@ -90,9 +90,12 @@ class BillzKatalogTests(BaseData):
     @override_settings(BILLZ_MAHSULOT_YARATISH=True)
     def test_admin_product_created_in_billz(self):
         m = Mahsulot.objects.create(nomi="Yangi filtr", tavsifi="t", narx=40000)
-        with mock.patch("core.billz._sorov", return_value={"status_code": 200, "data": {"id": "bz-new"}}) as s:
+        with mock.patch("core.billz._sorov", return_value={"status_code": 200, "data": {"id": "bz-new"}}) as s, \
+                mock.patch("core.billz_katalog._majburiy_maydonlar", return_value={"product_type_id": "tur"}):
             t = billz_katalog.billzda_yarat(m)
         body = s.call_args.kwargs["json"]
+        self.assertEqual(body["product_type_id"], "tur")
+        self.assertEqual(len(body["barcode"]), 13)
         self.assertEqual((body["name"], body["sku"]), ("Yangi filtr", f"KUDO-{m.pk}"))
         self.assertEqual(body["shop_prices"], [{"shop_id": SHOP, "retail_price": 40000}])
         m.refresh_from_db()
