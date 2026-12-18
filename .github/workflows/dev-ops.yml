@@ -9,35 +9,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Discovery (read-only)
-        id: ssh
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@v1.0.3
         with:
-          capture_stdout: true
           host: 161.97.93.221
           username: root
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           script: |
-            out() { printf '%s' "$1" | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g'; }
-            R=$( {
-              echo "== /root"; ls -la /root | head -60
-              echo "== kudo_dev"; ls -la /root/kudo_dev 2>&1 | head -40
-              for d in /root/kudo_dev /root/kudo_dev/*; do [ -d "$d/.git" ] && echo "GIT $d: $(git -C $d rev-parse --abbrev-ref HEAD) $(git -C $d log --oneline -1)"; done
-              echo "== sh scripts"; ls -la /root/*.sh /root/kudo_dev/*.sh /usr/local/bin/*dev* /usr/local/sbin/* 2>/dev/null
-              echo "== dev_access"; find / -xdev -name 'dev_access*' 2>/dev/null | head
-              echo "== systemd"; systemctl list-units --all 'kudo*' --no-pager --plain | head -20
-            } 2>&1 )
-            echo "::notice title=A::$(out "$R")"
-            R=$( {
-              echo "== nginx dev"; grep -ril "kudo-dev" /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null
-              f=$(grep -ril "kudo-dev" /etc/nginx/sites-enabled 2>/dev/null | head -1); [ -n "$f" ] && grep -v "ssl_certificate" "$f" | head -80
-            } 2>&1 )
-            echo "::notice title=B::$(out "$R")"
-            S=$(ls /root/*dev*deploy*.sh /root/kudo_dev/*deploy*.sh /usr/local/bin/*dev* 2>/dev/null | head -1)
-            [ -n "$S" ] && echo "::notice title=C::$(out "$S"$'\n'"$(head -90 "$S")")"
+            out() { printf '%s' "$1" | head -c 3500 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g'; }
+            n() { echo "::notice title=$1::$(out "$2")"; }
+            n D "$(cat /root/deploy_kudo_dev.sh)"
+            n E "$(ls /etc/nginx/sites-enabled; grep -ril 'sslip' /etc/nginx/ 2>/dev/null)"
+            f=$(grep -ril 'kudo-dev\|kudo_dev\|kudo_frontend_dev' /etc/nginx/sites-enabled 2>/dev/null | head -1)
+            n F "$f"$'\n'"$(grep -v ssl_ "$f" 2>/dev/null)"
+            n G "$(find / -xdev -name 'dev_access*' 2>/dev/null | head; grep -rh auth_basic_user_file /etc/nginx/ 2>/dev/null | sort -u; for h in $(grep -rh auth_basic_user_file /etc/nginx/ 2>/dev/null | awk '{print $2}' | tr -d ';' | sort -u); do echo "$h: $(cut -d: -f1 $h | tr '\n' ' ')"; done; which htpasswd openssl)"
+            n H "$(systemctl list-units --all 'kudo*' --no-pager --plain | head -12; git -C /root/kudo_dev log --oneline -1; git -C /root/kudo_dev rev-parse --abbrev-ref HEAD; git -C /root/kudo_frontend_dev log --oneline -1; git -C /root/kudo_frontend_dev rev-parse --abbrev-ref HEAD; ls /root/kudo_frontend_dev)"
             true
-      - name: Natijani annotatsiyaga chiqarish
-        env:
-          OUT: ${{ steps.ssh.outputs.stdout }}
-        run: |
-          printf '%s\n' "$OUT" | grep -o '::notice title=[A-Z]::.*' | head -9 || true
-          printf '%s' "$OUT" | wc -c
