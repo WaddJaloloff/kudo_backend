@@ -9,8 +9,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Discovery (read-only)
-        uses: appleboy/ssh-action@v1.0.3
+        id: ssh
+        uses: appleboy/ssh-action@v1.2.0
         with:
+          capture_stdout: true
           host: 161.97.93.221
           username: root
           key: ${{ secrets.SSH_PRIVATE_KEY }}
@@ -33,3 +35,9 @@ jobs:
             S=$(ls /root/*dev*deploy*.sh /root/kudo_dev/*deploy*.sh /usr/local/bin/*dev* 2>/dev/null | head -1)
             [ -n "$S" ] && echo "::notice title=C::$(out "$S"$'\n'"$(head -90 "$S")")"
             true
+      - name: Natijani annotatsiyaga chiqarish
+        env:
+          OUT: ${{ steps.ssh.outputs.stdout }}
+        run: |
+          printf '%s\n' "$OUT" | grep -o '::notice title=[A-Z]::.*' | head -9 || true
+          printf '%s' "$OUT" | wc -c
