@@ -19,7 +19,8 @@ logger = logging.getLogger("optom")
 
 
 def _sku(p):
-    return [(p.get(k) or "").strip() for k in ("sku", "barcode") if (p.get(k) or "").strip()]
+    """Shtrix-kod birinchi: Billz'da artikul (sku) takrorlanishi mumkin, shtrix-kod esa yagona."""
+    return [(p.get(k) or "").strip() for k in ("barcode", "sku") if (p.get(k) or "").strip()]
 
 
 def yangila(yangilarini_qosh=True):
@@ -34,12 +35,13 @@ def yangila(yangilarini_qosh=True):
         if sku:
             mavjud.setdefault(sku, []).append(m)
 
+    istisno = tuple(x.strip() for x in getattr(settings, "BILLZ_MOSLASH_ISTISNO", "").split(",") if x.strip())
     hozir = timezone.now()
     yangilandi, qoshildi, korilgan, jami, chakana = 0, 0, set(), 0, 0
     for p in billz.tovarlar():
         jami += 1
         skular = _sku(p)
-        if not skular:
+        if not skular or (istisno and (p.get("sku") or "").startswith(istisno)):
             continue
         narx, turi = billz.optom_narx(p, shop)
         if turi == "chakana":
@@ -48,7 +50,11 @@ def yangila(yangilarini_qosh=True):
         rasm = billz.rasm_url(p)
         topildi = False
         for sku in skular:
+            if topildi:
+                break
             for m in mavjud.get(sku, []):
+                if m.pk in korilgan:
+                    continue
                 topildi = True
                 korilgan.add(m.pk)
                 if narx:

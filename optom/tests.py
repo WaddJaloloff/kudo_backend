@@ -374,3 +374,21 @@ class BillzNarxTests(Asos):
             r = self.c.post("/admin/optom/optommahsulot/billz/", follow=True)
         self.assertContains(r, "yangi qo&#x27;shildi: 1")
         self.assertContains(r, "Narxlarni Billz")
+
+
+@override_settings(**{**TEST, "BILLZ_ENABLED": True, "BILLZ_SECRET_TOKEN": "t", "BILLZ_SHOP_ID": "S",
+                      "BILLZ_SYNC_INLINE": True, "BILLZ_MOSLASH_ISTISNO": "KUDO-OPT"})
+class BillzTakrorSkuTests(Asos):
+    def test_takror_sku_shtrix_kod_bilan_ajratiladi(self):
+        from . import billz_narx
+        a = {**_billz_tovar("X-1", "Nexia", 100_000), "barcode": "111"}
+        b = {**_billz_tovar("X-1", "Matiz", 200_000), "barcode": "222"}
+        c = {**_billz_tovar("KUDO-OPT-1", "Eski", 1), "barcode": "333"}
+        with mock.patch("core.billz.tovarlar", return_value=iter([a, b, c])):
+            n = billz_narx.yangila()
+        self.assertEqual(n["qoshildi"], 2)
+        self.assertEqual(OptomMahsulot.objects.get(billz_sku="222").narx_dona, 200_000)
+        self.assertFalse(OptomMahsulot.objects.filter(nomi="Eski").exists())
+        with mock.patch("core.billz.tovarlar", return_value=iter([a, b])):
+            n = billz_narx.yangila()
+        self.assertEqual((n["yangilandi"], n["qoshildi"]), (2, 0))
