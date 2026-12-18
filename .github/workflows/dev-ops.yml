@@ -1,0 +1,35 @@
+name: Dev server ops (faqat /root/kudo_dev)
+
+on:
+  push:
+    branches: [ claude/dev-ops ]
+
+jobs:
+  ops:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Discovery (read-only)
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: 161.97.93.221
+          username: root
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            out() { printf '%s' "$1" | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g'; }
+            R=$( {
+              echo "== /root"; ls -la /root | head -60
+              echo "== kudo_dev"; ls -la /root/kudo_dev 2>&1 | head -40
+              for d in /root/kudo_dev /root/kudo_dev/*; do [ -d "$d/.git" ] && echo "GIT $d: $(git -C $d rev-parse --abbrev-ref HEAD) $(git -C $d log --oneline -1)"; done
+              echo "== sh scripts"; ls -la /root/*.sh /root/kudo_dev/*.sh /usr/local/bin/*dev* /usr/local/sbin/* 2>/dev/null
+              echo "== dev_access"; find / -xdev -name 'dev_access*' 2>/dev/null | head
+              echo "== systemd"; systemctl list-units --all 'kudo*' --no-pager --plain | head -20
+            } 2>&1 )
+            echo "::notice title=A::$(out "$R")"
+            R=$( {
+              echo "== nginx dev"; grep -ril "kudo-dev" /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null
+              f=$(grep -ril "kudo-dev" /etc/nginx/sites-enabled 2>/dev/null | head -1); [ -n "$f" ] && grep -v "ssl_certificate" "$f" | head -80
+            } 2>&1 )
+            echo "::notice title=B::$(out "$R")"
+            S=$(ls /root/*dev*deploy*.sh /root/kudo_dev/*deploy*.sh /usr/local/bin/*dev* 2>/dev/null | head -1)
+            [ -n "$S" ] && echo "::notice title=C::$(out "$S"$'\n'"$(head -90 "$S")")"
+            true
