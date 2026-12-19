@@ -12,6 +12,7 @@ from .models import (
     OptomAriza,
     OptomArizaQatori,
     OptomChegirma,
+    OptomXabar,
     OptomMahsulot,
     OptomMijoz,
     OptomTolov,
@@ -28,21 +29,45 @@ def _rasm(url, h=48):
 
 
 # ── Mijozlar ────────────────────────────────────────────────────────
+class OptomXabarInline(admin.TabularInline):
+    model = OptomXabar
+    extra = 0
+    fields = ("vaqt", "matn")
+    readonly_fields = ("vaqt", "matn")
+    can_delete = False
+    verbose_name_plural = "Botga yozgan xabarlari"
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
 @admin.register(OptomMijoz)
 class OptomMijozAdmin(admin.ModelAdmin):
-    list_display = ("ism", "telefon", "token_qisqa", "faol", "arizalar_soni", "telegram_username", "oxirgi_kirish")
+    inlines = [OptomXabarInline]
+    list_display = ("ism", "kontakt_ism", "telefon", "manzil", "token_qisqa", "faol", "arizalar_soni", "telegram_username", "oxirgi_kirish")
     list_editable = ("faol",)
     list_filter = ("faol",)
-    search_fields = ("ism", "telefon", "telegram_username")
+    search_fields = ("ism", "kontakt_ism", "telefon", "manzil", "telegram_username")
     actions = ["faolsizlantirish", "faollashtirish", "token_yangilash"]
 
     def get_fields(self, request, obj=None):
         if obj is None:
             return ("ism", "telefon", "izoh")
-        return ("ism", "telefon", "izoh", "faol", "token_korinishi", "telegram_username", "oxirgi_kirish")
+        return ("ism", "kontakt_ism", "telefon", "manzil", "izoh", "faol", "token_korinishi",
+                "telegram_username", "bot_holati", "oxirgi_kirish")
 
     def get_readonly_fields(self, request, obj=None):
-        return ("token_korinishi", "telegram_username", "oxirgi_kirish") if obj else ()
+        return ("token_korinishi", "telegram_username", "bot_holati", "oxirgi_kirish") if obj else ()
+
+    def get_inlines(self, request, obj):
+        return self.inlines if obj else []
+
+    @admin.display(description="Botdagi savollar")
+    def bot_holati(self, obj):
+        if not obj.telegram_id:
+            return "Telegram hali bog'lanmagan"
+        return {"telefon": "Telefon kutilmoqda", "ism": "Ism kutilmoqda", "manzil": "Manzil kutilmoqda",
+                "tayyor": "Hammasi to'ldirilgan"}.get(obj.bot_qadam, "—")
 
     def get_queryset(self, request):
         return super().get_queryset(request).annotate(_arizalar=Count("arizalar"))

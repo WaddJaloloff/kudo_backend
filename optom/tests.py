@@ -406,3 +406,36 @@ class AdminTests(Asos):
         self.assertEqual([q.ozgarish for q in a.qatorlar.order_by("id")], ["ozgardi", "ozgardi", "yangi"])
         # yuborilgandan keyin tahrir yopiq
         self.assertNotContains(self.client.get(f"/admin/optom/optomariza/{a.id}/change/"), 'name="_yuborish"')
+
+
+class BotSavolTests(Asos):
+    def test_savollar_va_xabar(self):
+        from . import bot_savol
+        from .models import OptomXabar
+        m = self.mijoz
+        m.telegram_id = 555
+        m.save()
+        with mock.patch.object(bot_savol, "_yubor") as yub, mock.patch.object(xizmat, "adminga") as adm:
+            self.assertEqual(bot_savol.sora(m), bot_savol.TELEFON)
+            self.assertTrue(yub.call_args[0][2]["keyboard"][0][0]["request_contact"])
+            self.assertTrue(bot_savol.javob(m, kontakt_telefon="+998 90 123 45 67"))
+            self.assertEqual(m.bot_qadam, bot_savol.ISM)
+            self.assertTrue(bot_savol.javob(m, "Akmal aka"))
+            self.assertTrue(bot_savol.javob(m, "Toshkent, Chilonzor"))
+            m.refresh_from_db()
+            self.assertEqual((m.telefon, m.kontakt_ism, m.manzil, m.bot_qadam),
+                             ("+998901234567", "Akmal aka", "Toshkent, Chilonzor", bot_savol.TAYYOR))
+            adm.assert_called_once()
+            self.assertFalse(bot_savol.javob(m, "Narxlar qachon yangilanadi?"))
+            bot_savol.xabar_saqla(m, "Narxlar qachon yangilanadi?")
+        self.assertEqual(OptomXabar.objects.get(mijoz=m).matn, "Narxlar qachon yangilanadi?")
+
+    def test_admin_mijoz_sahifasi(self):
+        from django.contrib.auth.models import User
+        from .models import OptomXabar
+        User.objects.create_superuser("adm", "a@a.uz", "p")
+        self.client.login(username="adm", password="p")
+        OptomXabar.objects.create(mijoz=self.mijoz, matn="Salom, menejer")
+        r = self.client.get(f"/admin/optom/optommijoz/{self.mijoz.pk}/change/")
+        self.assertContains(r, "Salom, menejer")
+        self.assertContains(r, "Telegram hali bog")

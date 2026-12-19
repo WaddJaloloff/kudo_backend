@@ -22,6 +22,7 @@ from django.conf import settings  # noqa: E402
 
 from django.db import close_old_connections  # noqa: E402
 
+from optom import bot_savol  # noqa: E402
 from optom.models import OptomMijoz  # noqa: E402
 from optom.xizmat import webapp_url  # noqa: E402
 
@@ -72,6 +73,22 @@ def start(m):
     )
 
 
+@bot.message_handler(content_types=["contact"], chat_types=["private"])
+def kontakt(m):
+    close_old_connections()
+    mijoz = OptomMijoz.objects.filter(telegram_id=m.from_user.id, faol=True).first()
+    if not mijoz:
+        bot.send_message(m.chat.id, f"Avval «{TUGMA}» tugmasini bosib, kodingizni kiriting",
+                         reply_markup=klaviatura())
+        return
+    if m.contact.user_id and m.contact.user_id != m.from_user.id:
+        bot.send_message(m.chat.id, "O'zingizning raqamingizni «Raqamni yuborish» tugmasi bilan yuboring.")
+        return
+    if mijoz.bot_qadam != bot_savol.TELEFON:
+        mijoz.bot_qadam = bot_savol.TELEFON
+    bot_savol.javob(mijoz, kontakt_telefon=m.contact.phone_number)
+
+
 @bot.message_handler(func=lambda m: True, chat_types=["private"])
 def boshqa(m):
     # Mijoz kodini botga yuborsa — xabarlar shu chatga kelishi uchun bog'laymiz
@@ -90,7 +107,17 @@ def boshqa(m):
         mijoz.save(update_fields=["telegram_id", "telegram_username"])
         bot.send_message(m.chat.id, f"{mijoz.ism}, arizalaringiz bo'yicha xabarlar shu yerga keladi.\n\n"
                                     f"Buyurtma uchun «{TUGMA}» tugmasini bosing", reply_markup=klaviatura())
+        bot_savol.sora(mijoz)
         return
+    mijoz = OptomMijoz.objects.filter(telegram_id=m.from_user.id, faol=True).first()
+    if mijoz and matn:
+        if mijoz.bot_qadam and mijoz.bot_qadam != bot_savol.TAYYOR and bot_savol.javob(mijoz, matn):
+            return
+        if bot_savol.keyingi_qadam(mijoz) == bot_savol.TAYYOR or mijoz.bot_qadam == bot_savol.TAYYOR:
+            bot_savol.xabar_saqla(mijoz, matn)
+            bot.send_message(m.chat.id, "Xabaringiz menejerga yuborildi, tez orada javob beramiz.",
+                             reply_markup=klaviatura())
+            return
     bot.send_message(m.chat.id, f"Buyurtma berish uchun pastdagi «{TUGMA}» tugmasini bosing",
                      reply_markup=klaviatura())
 

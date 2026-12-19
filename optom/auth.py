@@ -106,8 +106,15 @@ def kirish_qayd(mijoz, user):
     """Kirishni qayd etadi; Telegram ma'lumoti bo'lsa — kod shu Telegram akkauntga bog'lanadi."""
     mijoz.oxirgi_kirish = timezone.now()
     maydonlar = ["oxirgi_kirish"]
+    yangi = bool(user and user.get("id") and not mijoz.telegram_id)
     if user and user.get("id"):
         mijoz.telegram_id = int(user["id"])
         mijoz.telegram_username = f"@{user['username']}" if user.get("username") else ""
         maydonlar += ["telegram_id", "telegram_username"]
     mijoz.save(update_fields=maydonlar)
+    if yangi:  # Telegram endigina bog'landi — bot telefon, ism, manzilni so'raydi
+        from . import bot_savol
+        try:
+            bot_savol.sora(mijoz)
+        except Exception:  # noqa: BLE001 — kirishga xalaqit bermasin
+            pass

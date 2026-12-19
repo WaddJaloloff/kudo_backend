@@ -43,6 +43,28 @@ def _yubor(token, chat_id, matn, tugma=None):
         threading.Thread(target=ish, daemon=True).start()
 
 
+def yubor_markup(token, chat_id, matn, reply_markup=None):
+    """Istalgan reply_markup bilan (masalan, «raqamni yuborish» tugmasi)."""
+    if not token or not chat_id:
+        return
+    payload = {"chat_id": chat_id, "text": matn, "parse_mode": "HTML", "disable_web_page_preview": True}
+    if reply_markup:
+        payload["reply_markup"] = reply_markup
+
+    def ish():
+        try:
+            r = requests.post(f"https://api.telegram.org/bot{token}/sendMessage", json=payload, timeout=10)
+            if not r.ok:
+                logger.warning("Optom Telegram xabari: %s %s", r.status_code, r.text[:200])
+        except requests.RequestException as exc:
+            logger.warning("Optom Telegram ulanish xatosi: %s", exc)
+
+    if getattr(settings, "OPTOM_TELEGRAM_INLINE", False):
+        ish()
+    else:
+        threading.Thread(target=ish, daemon=True).start()
+
+
 def optom_bot_token():
     return getattr(settings, "OPTOM_BOT_TOKEN", "") or getattr(settings, "ORDER_BOT_TOKEN", "")
 

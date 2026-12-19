@@ -38,6 +38,10 @@ class OptomMijoz(models.Model):
     telegram_id = models.BigIntegerField("Telegram ID", null=True, blank=True, editable=False)
     telegram_username = models.CharField("Telegram", max_length=255, blank=True, default="", editable=False)
     oxirgi_kirish = models.DateTimeField("Oxirgi kirish", null=True, blank=True, editable=False)
+    # Botda mijozning o'zi javob beradi (kod bog'langach bot so'raydi)
+    kontakt_ism = models.CharField("Ismi (botdan)", max_length=200, blank=True, default="")
+    manzil = models.CharField("Manzil (botdan)", max_length=300, blank=True, default="")
+    bot_qadam = models.CharField("Botdagi savol", max_length=20, blank=True, default="", editable=False)
     yaratilgan_vaqti = models.DateTimeField("Yaratilgan", auto_now_add=True)
 
     def save(self, *args, **kwargs):
@@ -328,3 +332,19 @@ class OptomTolov(models.Model):
         verbose_name = "Optom to'lov"
         verbose_name_plural = "Optom to'lovlar"
         unique_together = ("tizim", "tashqi_id")
+
+
+class OptomXabar(models.Model):
+    """Mijoz botga yozgan xabarlar (va bot savollariga javoblari) — admin mijoz sahifasida ko'radi."""
+
+    mijoz = models.ForeignKey(OptomMijoz, on_delete=models.CASCADE, related_name="xabarlar")
+    matn = models.TextField("Xabar")
+    vaqt = models.DateTimeField("Vaqt", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Mijoz xabari"
+        verbose_name_plural = "Mijoz xabarlari"
+        ordering = ["-vaqt"]
+
+    def __str__(self):
+        return self.matn[:50]
