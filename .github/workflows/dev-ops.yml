@@ -1,4 +1,4 @@
-name: Dev server ops (faqat /root/kudo_dev) — deploy
+name: Dev server ops (faqat /root/kudo_dev) — deploy + optom_billz
 
 on:
   push:
@@ -20,4 +20,6 @@ jobs:
             set +e
             R=$(/root/deploy_kudo_dev.sh feature/optom 2>&1; systemctl restart kudo_optom_bot_dev; echo "optom bot: $(systemctl is-active kudo_optom_bot_dev)")
             n D "$R"
+            B=$(cd /root/kudo_dev && timeout 900 venv/bin/python manage.py optom_billz 2>&1; venv/bin/python manage.py shell -c "from core.models import Mahsulot as M; from optom.models import OptomMahsulot as O; print('mahsulot', M.objects.count(), 'saytda', M.objects.filter(saytda=True).count(), 'optomda', M.objects.filter(optomda=True).count(), 'optom faol', O.objects.filter(faol=True).count(), 'bog_lanmagan optom', O.objects.filter(mahsulot__isnull=True, faol=True).count())" 2>&1)
+            n B "$B"
             true
