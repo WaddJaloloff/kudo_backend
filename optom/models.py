@@ -61,6 +61,10 @@ class OptomMahsulot(models.Model):
         "core.Mahsulot", on_delete=models.SET_NULL, null=True, blank=True, related_name="optom",
         verbose_name="Saytdagi mahsulot",
     )
+    variant = models.ForeignKey(
+        "core.MahsulotVarianti", on_delete=models.SET_NULL, null=True, blank=True, related_name="optom",
+        verbose_name="Mashina turi",
+    )
     nomi = models.CharField("Nomi", max_length=200)
     rasm = models.ImageField("Rasm", upload_to="optom/", blank=True,
                              help_text="Bo'sh qolsa — saytdagi mahsulotning asosiy rasmi")

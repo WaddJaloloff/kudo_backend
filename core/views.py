@@ -34,7 +34,7 @@ class MahsulotViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         billz_katalog.kerak_bolsa_fonda()
-        qs = (Mahsulot.objects.filter(sotuvda=True)
+        qs = (Mahsulot.objects.filter(sotuvda=True, saytda=True)
               .prefetch_related("rasmlar", "xususiyatlar", "avtomobillar",
                                 "variantlar__avtomobil", "variantlar__mahsulot", "variantlar__rasmlar")
               .select_related("mahsulot_kategoriyasi"))

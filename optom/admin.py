@@ -101,79 +101,29 @@ class OptomMijozAdmin(admin.ModelAdmin):
 # ── Katalog ─────────────────────────────────────────────────────────
 @admin.register(OptomMahsulot)
 class OptomMahsulotAdmin(admin.ModelAdmin):
-    list_display = ("rasm_kichik", "nomi", "narx_dona", "pachka_soni", "pachka_narxi", "billz_qoldiq", "keladi_sana",
-                    "faol", "tartib")
-    list_display_links = ("rasm_kichik", "nomi")
-    list_editable = ("narx_dona", "pachka_soni", "keladi_sana", "faol", "tartib")
-    list_filter = ("faol",)
+    """Menyuda ko'rinmaydi: optom jadvali «Mahsulotlar»dagi «Optomda» belgisidan tuziladi.
+    Faqat arizaga mahsulot qo'shishdagi qidiruv (autocomplete) uchun ro'yxatdan o'tgan."""
+
     search_fields = ("nomi", "billz_sku", "mahsulot__nomi")
-    autocomplete_fields = ("mahsulot",)
-    fields = ("mahsulot", "nomi", "rasm", "rasm_katta", "narx_dona", "pachka_soni", "billz_sku", "billz_qoldiq",
-              "keladi_sana", "billz_yangilangan", "faol", "tartib")
-    readonly_fields = ("rasm_katta", "billz_qoldiq", "billz_yangilangan")
-    change_list_template = "admin/optom/optommahsulot/change_list.html"
-    list_per_page = 200
 
-    def get_queryset(self, request):
-        return super().get_queryset(request).select_related("mahsulot").prefetch_related("mahsulot__rasmlar")
+    def get_model_perms(self, request):
+        return {}
 
-    @admin.display(description="Rasm")
-    def rasm_kichik(self, obj):
-        return _rasm(obj.rasm_manzil())
+    def get_search_results(self, request, queryset, search_term):
+        qs, dup = super().get_search_results(request, queryset, search_term)
+        return qs.filter(faol=True), dup
 
-    @admin.display(description="Rasm")
-    def rasm_katta(self, obj):
-        return _rasm(obj.rasm_manzil(), 160)
+    def has_add_permission(self, request):
+        return False
 
-    @admin.display(description="1 pachka narxi")
-    def pachka_narxi(self, obj):
-        return som(obj.pachka_narx)
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        o = OptomMahsulot.objects.filter(pk=object_id).first()
+        if o and o.mahsulot_id:
+            return redirect("admin:core_mahsulot_change", o.mahsulot_id)
+        return redirect("admin:core_mahsulot_changelist")
 
-    def get_urls(self):
-        return [path("import/", self.admin_site.admin_view(self.import_view), name="optom_import"),
-                path("billz/", self.admin_site.admin_view(self.billz_view), name="optom_billz")] + super().get_urls()
-
-    def billz_view(self, request):
-        """Billz'dan narx, qoldiq va rasmni yangilaydi; jadvalda yo'q tovarlarni qo'shadi."""
-        from core.billz import BillzXato
-
-        from . import billz_narx
-
-        if request.method != "POST":
-            return redirect("admin:optom_optommahsulot_changelist")
-        try:
-            n = billz_narx.yangila(yangilarini_qosh=True)
-        except BillzXato as exc:
-            self.message_user(request, f"Billz'dan olib bo'lmadi: {exc}", messages.ERROR)
-        else:
-            self.message_user(request, f"Billz'da {n['billz_tovar']} ta tovar. Narxi yangilandi: {n['yangilandi']}, "
-                                       f"yangi qo'shildi: {n['qoshildi']}. Billz'ga bog'lanmagan: {n['topilmadi']}."
-                                       + (f" {n['chakana']} ta tovarda Billz'da optom narx yo'q, chakana narx olindi."
-                                          if n["chakana"] else ""))
-        return redirect("admin:optom_optommahsulot_changelist")
-
-    def import_view(self, request):
-        """Saytdagi hali qo'shilmagan barcha mahsulotlarni optom jadvalga qo'shadi (narx — sayt narxi)."""
-        from core.models import Mahsulot
-
-        if request.method != "POST":
-            return redirect("admin:optom_optommahsulot_changelist")
-        bor = set(OptomMahsulot.objects.exclude(mahsulot=None).values_list("mahsulot_id", flat=True))
-        yangi = [OptomMahsulot(mahsulot=m, nomi=m.nomi, narx_dona=m.narx or 0, faol=False)
-                 for m in Mahsulot.objects.exclude(pk__in=bor)]
-        OptomMahsulot.objects.bulk_create(yangi)
-        self.message_user(request, f"{len(yangi)} ta mahsulot qo'shildi (yashirin holda). Optom narx va "
-                                   f"pachkadagi sonini to'g'rilab, «Jadvalda ko'rinadi» ni yoqing.")
-        return redirect("admin:optom_optommahsulot_changelist")
-
-
-@admin.register(OptomChegirma)
-class OptomChegirmaAdmin(admin.ModelAdmin):
-    list_display = ("min_summa_som", "foiz")
-
-    @admin.display(description="Xarid summasi (dan)", ordering="min_summa")
-    def min_summa_som(self, obj):
-        return som(obj.min_summa)
+    def changelist_view(self, request, extra_context=None):
+        return redirect("admin:core_mahsulot_changelist")
 
 
 # ── Arizalar ────────────────────────────────────────────────────────

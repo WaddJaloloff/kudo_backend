@@ -2,7 +2,9 @@ from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import billz_narx, tolov, xizmat
+from core import billz_katalog
+
+from . import tolov, xizmat
 from .auth import (BAND, CHEKLANGAN, TELEGRAM_KERAK, TG_MUDDAT, KirishThrottle, MijozKerak, TokenAuth,
                    boshqa_telegram, kirish_qayd, telegram_tekshir)
 from .models import OptomAriza, OptomChegirma, OptomMahsulot, OptomMijoz, chegirma_foizi
@@ -56,7 +58,7 @@ class KirishView(APIView):
 
 class KatalogView(_Mijoz):
     def get(self, request):
-        billz_narx.kerak_bolsa_fonda()
+        billz_katalog.kerak_bolsa_fonda()
         qs = OptomMahsulot.objects.filter(faol=True).select_related("mahsulot").prefetch_related("mahsulot__rasmlar")
         return Response({
             "mijoz": _mijoz_json(self.mijoz),

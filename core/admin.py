@@ -1,5 +1,5 @@
 from django.contrib import admin
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 from django.http import HttpResponse
 from django.shortcuts import redirect
@@ -61,22 +61,36 @@ class MahsulotVariantiInline(admin.StackedInline):
     verbose_name_plural = "Boshqa mashina turlari"
 
 
-# 📦 Mahsulot admin
+# 📦 Mahsulot admin — yagona «Mahsulotlar» bo'limi: Billz'dagi barcha tovarlar + saytdagi mahsulotlar
+# (bitta mahsulotga ulangan bir nechta Billz tovari — masalan har mashina uchun — bitta qator bo'lib ko'rinadi)
+MAHSULOT_FILTRLARI = ("saytda", "optomda", "qoldiq", "kat", "mashina")
+
+
+def _idlar(qiymat):
+    return [int(x) for x in (qiymat or "").split(",") if x.strip().isdigit()]
+
+
 @admin.register(Mahsulot)
 class MahsulotAdmin(admin.ModelAdmin):
     form = MahsulotAdminForm
-    list_display = ('id', 'rasm_preview', 'nomi', 'mahsulot_kategoriyasi', 'get_avtomobillar', 'narx',
-                    'ombor', 'sotuvda', 'yaratilgan_vaqti')
-    list_display_links = ('id', 'rasm_preview', 'nomi')
-    search_fields = ('nomi', 'tavsifi', 'billz_sku')
-    list_filter = ('sotuvda', 'mahsulot_kategoriyasi', 'avtomobillar')
+    list_display = ('rasm_preview', 'nomi_va_sku', 'mahsulot_kategoriyasi', 'get_avtomobillar', 'narx_som',
+                    'ombor', 'sayt_tugma', 'optom_tugma')
+    list_display_links = ('rasm_preview', 'nomi_va_sku')
+    search_fields = ('nomi', 'tavsifi', 'billz_sku', 'variantlar__billz_sku', 'billz_tovarlar__nomi',
+                     'billz_tovarlar__sku')
     autocomplete_fields = ('avtomobillar',)
     inlines = [MahsulotVariantiInline, MahsulotXususiyatiInline]
+    change_list_template = "admin/core/mahsulot/change_list.html"
+    list_per_page = 100
 
     class Media:
         css = {"all": ("core/mahsulot_admin.css",)}
 
+    QAYERDA = ("Qayerda sotiladi", {
+        'fields': ('saytda', 'optomda', 'pachka_soni', 'optom_narx', 'keladi_sana'),
+    })
     fieldsets = (
+        QAYERDA,
         ("Asosiy mahsulot", {
             'fields': (
                 'nomi',
@@ -84,6 +98,7 @@ class MahsulotAdmin(admin.ModelAdmin):
                 'avtomobillar',
                 'narx',
                 'billz_sku',
+                'billz_tovarlar_jadval',
                 'tavsifi',
                 'yangi_rasmlar',
                 'asosiy_rasm',
@@ -91,6 +106,7 @@ class MahsulotAdmin(admin.ModelAdmin):
             ),
         }),
     )
+    readonly_fields = ('billz_tovarlar_jadval',)
 
     def add_view(self, request, form_url='', extra_context=None):
         extra_context = extra_context or {}
@@ -100,14 +116,151 @@ class MahsulotAdmin(admin.ModelAdmin):
     def get_fieldsets(self, request, obj=None):
         # Yangi mahsulotda hali rasm yo'q — tanlov maydonlarini yashiramiz
         if obj is None:
-            return (("Asosiy mahsulot", {'fields': (
+            return (self.QAYERDA, ("Asosiy mahsulot", {'fields': (
                 'nomi', 'mahsulot_kategoriyasi', 'avtomobillar', 'narx', 'billz_sku', 'tavsifi', 'yangi_rasmlar')}),)
         return super().get_fieldsets(request, obj)
 
+    # ── Ro'yxat: tugmali filtrlar va bir nechtasini tanlash ──
+    def changelist_view(self, request, extra_context=None):
+        from django.db.models import Count, Q
+        # O'z filtrlarimizni Django'ning standart filtrlaridan ajratamiz (aks holda ?e=1 xatosi)
+        request.mahsulot_filtr = {k: request.GET.get(k, "") for k in MAHSULOT_FILTRLARI}
+        if any(request.mahsulot_filtr.values()):
+            get = request.GET.copy()
+            for k in MAHSULOT_FILTRLARI:
+                get.pop(k, None)
+            request.GET = get
+            request.META["QUERY_STRING"] = get.urlencode()
+        f = request.mahsulot_filtr
+
+        def havola(**ozgar):
+            q = {k: v for k, v in f.items() if v}
+            for k, v in ozgar.items():
+                if v:
+                    q[k] = v
+                else:
+                    q.pop(k, None)
+            from urllib.parse import urlencode
+            return "?" + urlencode(q)
+
+        hisob = Mahsulot.objects.aggregate(
+            jami=Count("id"), saytda=Count("id", filter=Q(saytda=True)), optomda=Count("id", filter=Q(optomda=True)),
+        )
+        guruhlar = [
+            ("Saytda", "saytda", [("", "Barchasi", hisob["jami"]), ("ha", "Saytda", hisob["saytda"]),
+                                  ("yoq", "Saytda emas", hisob["jami"] - hisob["saytda"])]),
+            ("Optomda", "optomda", [("", "Barchasi", None), ("ha", "Optomda", hisob["optomda"]),
+                                    ("yoq", "Optomda emas", hisob["jami"] - hisob["optomda"])]),
+            ("Ombor", "qoldiq", [("", "Barchasi", None), ("bor", "Omborda bor", None), ("yoq", "Tugagan", None),
+                                 ("boglanmagan", "Billz'ga ulanmagan", None)]),
+        ]
+        tugma_guruhlari = [{
+            "nomi": nomi,
+            "tugmalar": [{"nomi": n, "soni": soni, "faol": f[kalit] == qiymat, "url": havola(**{kalit: qiymat})}
+                         for qiymat, n, soni in variantlar],
+        } for nomi, kalit, variantlar in guruhlar]
+        extra_context = {
+            **(extra_context or {}),
+            "tugma_guruhlari": tugma_guruhlari,
+            "tanlovlar": [
+                ("kat", "Kategoriya", [(k.pk, k.nomi, k.pk in _idlar(f["kat"]))
+                                       for k in MahsulotKategoriya.objects.order_by("nomi")]),
+                ("mashina", "Mashina", [(a.pk, a.nomi, a.pk in _idlar(f["mashina"]))
+                                        for a in Avtomobil.objects.order_by("nomi")]),
+            ],
+            "joriy_filtr": {k: v for k, v in f.items() if v},
+            "filtr_bor": any(f.values()),
+        }
+        return super().changelist_view(request, extra_context)
+
     def get_queryset(self, request):
-        return (super().get_queryset(request)
-                .select_related('mahsulot_kategoriyasi')
-                .prefetch_related('avtomobillar', 'rasmlar', 'variantlar__avtomobil'))
+        from django.db.models import Q
+        qs = (super().get_queryset(request)
+              .select_related('mahsulot_kategoriyasi')
+              .prefetch_related('avtomobillar', 'rasmlar', 'variantlar__avtomobil', 'billz_tovarlar'))
+        f = getattr(request, "mahsulot_filtr", None) or {}
+        if f.get("saytda") in ("ha", "yoq"):
+            qs = qs.filter(saytda=f["saytda"] == "ha")
+        if f.get("optomda") in ("ha", "yoq"):
+            qs = qs.filter(optomda=f["optomda"] == "ha")
+        if f.get("qoldiq") == "bor":
+            qs = qs.filter(Q(billz_qoldiq__gt=0) | Q(variantlar__billz_qoldiq__gt=0))
+        elif f.get("qoldiq") == "yoq":
+            qs = qs.exclude(Q(billz_qoldiq__gt=0) | Q(variantlar__billz_qoldiq__gt=0)).filter(
+                Q(billz_qoldiq__isnull=False) | Q(variantlar__billz_qoldiq__isnull=False))
+        elif f.get("qoldiq") == "boglanmagan":
+            qs = qs.filter(billz_sku="").exclude(variantlar__billz_sku__gt="")
+        if _idlar(f.get("kat")):
+            qs = qs.filter(mahsulot_kategoriyasi_id__in=_idlar(f["kat"]))
+        if _idlar(f.get("mashina")):
+            ids = _idlar(f["mashina"])
+            qs = qs.filter(Q(avtomobillar__id__in=ids) | Q(variantlar__avtomobil_id__in=ids)
+                           | Q(billz_tovarlar__avtomobillar__id__in=ids))
+        return qs.distinct()
+
+    # ── Bir bosishda yoqish/o'chirish ──
+    def get_urls(self):
+        return [path("<int:pk>/belgi/<str:maydon>/", self.admin_site.admin_view(self.belgi_view),
+                     name="core_mahsulot_belgi")] + super().get_urls()
+
+    def belgi_view(self, request, pk, maydon):
+        from django.http import JsonResponse
+        if request.method != "POST" or maydon not in ("saytda", "optomda"):
+            return JsonResponse({"xato": "noto'g'ri so'rov"}, status=400)
+        m = Mahsulot.objects.filter(pk=pk).first()
+        if not m or not self.has_change_permission(request, m):
+            return JsonResponse({"xato": "ruxsat yo'q"}, status=403)
+        qiymat = not getattr(m, maydon)
+        setattr(m, maydon, qiymat)
+        m.save(update_fields=[maydon])
+        _sotuvga_chiqqanda(m)
+        return JsonResponse({"qiymat": qiymat, "html": str(self._tugma(m, maydon))})
+
+    def _tugma(self, m, maydon):
+        from django.urls import reverse
+        yoqiq = getattr(m, maydon)
+        nomi = {"saytda": "kudo.uz", "optomda": "Optom"}[maydon]
+        izoh = ""
+        if maydon == "saytda" and yoqiq and not m.sotuvda:
+            izoh = format_html('<div class="small text-danger">omborda yo\'q — yashirin</div>')
+        return format_html(
+            '<button type="button" class="btn btn-sm belgi-tugma {}" data-url="{}">{}{}</button>{}',
+            "btn-success" if yoqiq else "btn-outline-secondary",
+            reverse("admin:core_mahsulot_belgi", args=[m.pk, maydon]),
+            mark_safe('<i class="fas fa-check mr-1"></i>') if yoqiq else "", nomi, izoh)
+
+    @admin.display(description="kudo.uz", ordering="saytda")
+    def sayt_tugma(self, obj):
+        return self._tugma(obj, "saytda")
+
+    @admin.display(description="Optom", ordering="optomda")
+    def optom_tugma(self, obj):
+        return self._tugma(obj, "optomda")
+
+    @admin.display(description="Mahsulot", ordering="nomi")
+    def nomi_va_sku(self, obj):
+        tovarlar = list(obj.billz_tovarlar.all())
+        qism = f"Billz: {len(tovarlar)} ta tovar" if len(tovarlar) > 1 else (obj.billz_sku or "")
+        return format_html('<b>{}</b><br><small class="text-muted">{}</small>', obj.nomi, qism)
+
+    @admin.display(description="Narx", ordering="narx")
+    def narx_som(self, obj):
+        return som(obj.narx) if obj.narx else "—"
+
+    @admin.display(description="Billz tovarlari")
+    def billz_tovarlar_jadval(self, obj):
+        from django.urls import reverse
+        tovarlar = list(obj.billz_tovarlar.prefetch_related("avtomobillar")) if obj and obj.pk else []
+        if not tovarlar:
+            return format_html('<span class="text-muted">Billz tovari ulanmagan. </span>'
+                               '<a href="{}">Billz tovarini ulash</a>', reverse("admin:core_billztovar_changelist"))
+        qatorlar = format_html_join("", "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td>"
+                                    "<td><a href='{}'>o'zgartirish</a></td></tr>", (
+            (t.nomi, t.kalit, ", ".join(a.nomi for a in t.avtomobillar.all()) or "butun mahsulot",
+             som(t.narx) if t.narx else "—", t.qoldiq, reverse("admin:core_billztovar_change", args=[t.pk]))
+            for t in tovarlar))
+        return format_html('<table class="table table-sm mb-0"><tr><th>Billz nomi</th><th>Shtrix-kod/SKU</th>'
+                           '<th>Mashina</th><th>Narx</th><th>Qoldiq</th><th></th></tr>{}</table>', qatorlar)
 
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
@@ -124,14 +277,19 @@ class MahsulotAdmin(admin.ModelAdmin):
         if change and "billz_sku" in form.changed_data and not (m.billz_sku or "").strip():
             Mahsulot.objects.filter(pk=m.pk).update(billz_qoldiq=None)
             m.billz_qoldiq = None
-        billz_katalog.sotuvda_yangila(Mahsulot.objects.get(pk=m.pk))
+        m = Mahsulot.objects.get(pk=m.pk)
+        billz_katalog.sotuvda_yangila(m)
+        _sotuvga_chiqqanda(m)
 
     @admin.display(description="Billz qoldig'i")
     def ombor(self, obj):
-        if obj.billz_qoldiq is None:
+        qoldiqlar = [obj.billz_qoldiq] if obj.billz_qoldiq is not None else []
+        qoldiqlar += [v.billz_qoldiq for v in obj.variantlar.all() if v.billz_qoldiq is not None]
+        if not qoldiqlar:
             return "—"
-        rang = "#16a34a" if obj.billz_qoldiq > 0 else "#dc2626"
-        return format_html('<b style="color:{}">{}</b>', rang, obj.billz_qoldiq)
+        jami = sum(max(q, 0) for q in qoldiqlar)
+        rang = "#16a34a" if jami > 0 else "#dc2626"
+        return format_html('<b style="color:{}">{}</b>', rang, jami)
 
     def save_formset(self, request, form, formset, change):
         super().save_formset(request, form, formset, change)
@@ -149,11 +307,22 @@ class MahsulotAdmin(admin.ModelAdmin):
     def rasm_preview(self, obj):
         rasmlar = list(obj.rasmlar.all())
         rasm = next((r for r in rasmlar if r.asosiy), rasmlar[0] if rasmlar else None)
-        if rasm:
+        url = rasm.rasm.url if rasm else next((t.rasm_url for t in obj.billz_tovarlar.all() if t.rasm_url), "")
+        if url:
             return format_html('<img src="{}" width="56" height="56" style="object-fit:contain;border-radius:6px;" />',
-                               rasm.rasm.url)
+                               url)
         return "—"
     rasm_preview.short_description = "Rasm"
+
+
+def _sotuvga_chiqqanda(m):
+    """Saytga chiqarilganda Billz rasmi yuklanadi; optom jadvali shu mahsulot bo'yicha yangilanadi."""
+    from . import billz_katalog
+    if m.saytda and not m.rasmlar.exists():
+        url = next((t.rasm_url for t in m.billz_tovarlar.all() if t.rasm_url), "")
+        billz_katalog.billz_rasmini_yukla(m, url)
+    from optom import katalog
+    katalog.sinxronla(Mahsulot.objects.prefetch_related("variantlar__avtomobil", "avtomobillar").get(pk=m.pk))
 
 
 # 🔗 Billz tovarlari — saytdagi mahsulotlar bilan bog'lash
@@ -189,6 +358,9 @@ class BillzTovarAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request):
         return False  # tovarlar faqat Billz'dan keladi
+
+    def get_model_perms(self, request):
+        return {}  # menyuda yo'q: hammasi «Mahsulotlar»da, bog'lash mahsulot sahifasidan ochiladi
 
     def get_queryset(self, request):
         return super().get_queryset(request).select_related("mahsulot").prefetch_related("avtomobillar")
@@ -404,7 +576,7 @@ admin.site.index_template = "admin/kudo_index.html"
 
 # 🗂 Chap menyuni bo'limlarga ajratish (bitta "Core" o'rniga)
 ADMIN_BOLIMLARI = [
-    ("savdo", "Savdo", ["Buyurtma", "BotMijoz", "PaymeTranzaksiya"]),
+    ("savdo", "Savdo", ["Buyurtma", "PaymeTranzaksiya"]),
     ("katalog", "Katalog", ["Mahsulot", "BillzTovar", "MahsulotKategoriya", "Avtomobil"]),
     ("himoya", "Himoya (etiketkalar)", ["TasdiqlovchiSet", "TelegramFoydalanuvchi"]),
 ]
@@ -416,7 +588,18 @@ def _bolimli_app_list(request, app_label=None):
     if app_label:
         return apps
     natija = []
+    # Buyurtma bot foydalanuvchilari — «Optom» bo'limida, optom mijozlar yonida
+    bot_mijoz = None
     for app in apps:
+        if app["app_label"] == "core":
+            for mdl in app["models"]:
+                if mdl["object_name"] == "BotMijoz":
+                    bot_mijoz = mdl
+            app["models"] = [mdl for mdl in app["models"] if mdl["object_name"] != "BotMijoz"]
+    for app in apps:
+        if app["app_label"] == "optom" and bot_mijoz:
+            app["models"].append(bot_mijoz)
+            bot_mijoz = None
         if app["app_label"] != "core":
             natija.append(app)
             continue
@@ -431,3 +614,11 @@ def _bolimli_app_list(request, app_label=None):
 
 
 admin.site.get_app_list = _bolimli_app_list
+
+# «Guruhlar» ishlatilmaydi — menyudan olib tashlanadi
+from django.contrib.auth.models import Group  # noqa: E402
+
+try:
+    admin.site.unregister(Group)
+except admin.sites.NotRegistered:
+    pass

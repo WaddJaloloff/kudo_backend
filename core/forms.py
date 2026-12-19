@@ -67,6 +67,11 @@ class MahsulotAdminForm(forms.ModelForm):
         self.fields["ochiriladigan_rasmlar"].queryset = qs
         if self.instance.pk:
             self.fields["asosiy_rasm"].initial = qs.filter(asosiy=True).first() or qs.first()
+        if "pachka_soni" in self.fields:
+            self.fields["pachka_soni"].required = False
+
+    def clean_pachka_soni(self):
+        return self.cleaned_data.get("pachka_soni") or 1
 
     def rasmlarni_saqla(self, mahsulot):
         cd = self.cleaned_data

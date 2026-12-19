@@ -82,6 +82,10 @@ class _Kontekst:
         self.band = {}               # (mahsulot_id, mashina) -> billz_sku
         self.avtomobil = {a.nomi: a for a in Avtomobil.objects.all()}
         for m in Mahsulot.objects.prefetch_related("avtomobillar", "variantlar__avtomobil"):
+            if m.billzdan:  # Billz tovaridan avtomatik yaratilgan — nom bo'yicha moslashda ishtirok etmaydi
+                if (m.billz_sku or "").strip():
+                    self.sku_mahsulot[m.billz_sku.strip()] = m
+                continue
             self.mahsulotlar.setdefault(m.nomi, m)
             mash = {a.nomi for a in m.avtomobillar.all()}
             for v in m.variantlar.all():
@@ -94,11 +98,14 @@ class _Kontekst:
                 self.sku_mahsulot[m.billz_sku.strip()] = m
 
 
+def _istisno():
+    return [x.strip() for x in getattr(settings, "BILLZ_MOSLASH_ISTISNO", "").split(",") if x.strip()]
+
+
 def _avto_bogla(t, ctx):
     """True — bog'landi. t saqlangan bo'lishi kerak (avtomobillar M2M uchun)."""
     kalitlar = {t.sku.strip(), t.barcode.strip()} - {""}
-    istisno = [x.strip() for x in getattr(settings, "BILLZ_MOSLASH_ISTISNO", "").split(",") if x.strip()]
-    if any(t.sku.startswith(x) for x in istisno):
+    if any(t.sku.startswith(x) for x in _istisno()):
         return False
     # 1) saytda shu SKU/shtrix-kod allaqachon yozilgan
     for k in kalitlar:
@@ -161,6 +168,8 @@ def yangila():
         t.sku = (p.get("sku") or "").strip()[:200]
         t.barcode = (p.get("barcode") or "").strip()[:200]
         t.narx = billz.narx(p, shop, "retail_price")
+        optom, turi = billz.optom_narx(p, shop)
+        t.optom_narx = optom if turi == "optom" else 0
         t.qoldiq = int(billz.qoldiq(p, shop) or 0)
         t.rasm_url = billz.rasm_url(p)[:500]
         t.billzda_bor = True
@@ -176,16 +185,29 @@ def yangila():
         if _avto_bogla(t, ctx):
             boglandi += 1
 
+    boglanmagan = BillzTovar.objects.filter(billzda_bor=True, mahsulot__isnull=True).count()
+    # Hech bir mahsulotga to'g'ri kelmagan Billz tovarlari ham «Mahsulotlar»da bo'lsin (saytda va optomda o'chiq)
+    qoshildi = 0
+    for t in BillzTovar.objects.filter(billzda_bor=True, mahsulot__isnull=True):
+        if not t.kalit or any(t.sku.startswith(x) for x in _istisno()):
+            continue
+        mahsulot_yarat(t, avto=True)
+        qoshildi += 1
+
     _qoldiqlarni_yoz()
     yashirildi = 0
     for m in Mahsulot.objects.prefetch_related("variantlar__avtomobil", "avtomobillar"):
         if not sotuvda_yangila(m):
             yashirildi += 1
-    boglanmagan = BillzTovar.objects.filter(billzda_bor=True, mahsulot__isnull=True).count()
     logger.info("Billz katalog: %s tovar, %s yangi, %s bog'landi, %s bog'lanmagan, %s yashirin",
                 jami, yangi, boglandi, boglanmagan, yashirildi)
+    try:
+        from optom import katalog as optom_katalog
+        optom_katalog.hammasini_sinxronla()
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Optom katalogini yangilab bo'lmadi: %s", exc)
     return {"jami": jami, "yangi": yangi, "boglandi": boglandi, "boglanmagan": boglanmagan,
-            "yashirildi": yashirildi}
+            "yashirildi": yashirildi, "qoshildi": qoshildi}
 
 
 # ── Qo'lda bog'lash ────────────────────────────────────────────────
@@ -223,20 +245,30 @@ def bogla(t, qoldiq_yoz=True):
             sotuvda_yangila(m)
 
 
-def mahsulot_yarat(t):
-    """Billz tovaridan saytda yangi mahsulot (nom, narx, rasm, SKU, qoldiq) yaratadi va bog'laydi."""
+def billz_rasmini_yukla(m, url):
+    """Billz rasmini mahsulotning asosiy rasmi sifatida saqlaydi (rasmi bo'lmasa)."""
+    if not url or m.rasmlar.exists():
+        return False
+    try:
+        r = requests.get(url, timeout=20)
+        r.raise_for_status()
+        nom = (url.rsplit("/", 1)[-1].split("?")[0] or "billz.jpg")[-80:]
+        MahsulotRasmi.objects.create(mahsulot=m, asosiy=True, rasm=ContentFile(r.content, name=nom))
+        return True
+    except Exception as exc:  # noqa: BLE001 — rasmsiz ham ishlaydi
+        logger.warning("Billz rasmi yuklanmadi (%s): %s", url, exc)
+        return False
+
+
+def mahsulot_yarat(t, avto=False):
+    """Billz tovaridan yangi mahsulot (nom, narx, SKU, qoldiq) yaratadi va bog'laydi.
+    avto=True — Billz katalogidan avtomatik: saytda ham, optomda ham o'chiq; rasm saytga chiqarilganda yuklanadi."""
     if t.mahsulot_id:
         return t.mahsulot
     m = Mahsulot.objects.create(nomi=t.nomi[:200], tavsifi=t.nomi, narx=t.narx or None,
-                                billz_sku=t.kalit, billz_qoldiq=t.qoldiq)
-    if t.rasm_url:
-        try:
-            r = requests.get(t.rasm_url, timeout=20)
-            r.raise_for_status()
-            nom = (t.rasm_url.rsplit("/", 1)[-1].split("?")[0] or "billz.jpg")[-80:]
-            MahsulotRasmi.objects.create(mahsulot=m, asosiy=True, rasm=ContentFile(r.content, name=nom))
-        except Exception as exc:  # noqa: BLE001 — rasmsiz ham mahsulot yaratiladi
-            logger.warning("Billz rasmi yuklanmadi (%s): %s", t.rasm_url, exc)
+                                billz_sku=t.kalit, billz_qoldiq=t.qoldiq, saytda=not avto, billzdan=avto)
+    if not avto:
+        billz_rasmini_yukla(m, t.rasm_url)
     t.mahsulot = m
     t.save(update_fields=["mahsulot"])
     sotuvda_yangila(m)

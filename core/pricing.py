@@ -50,7 +50,7 @@ def hisobla(items):
     qatorlar, jami = [], 0
     for item in items:
         m = mahsulotlar.get(int(item["id"]))
-        if m is None:
+        if m is None or not m.saytda:
             raise SavatXatosi(f"Mahsulot topilmadi: {item['id']}")
         soni = int(item.get("soni") or 0)
         if soni < 1 or soni > 1000:

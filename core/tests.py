@@ -178,7 +178,7 @@ class AdminImageUploadTests(TestCase):
 
     def test_add_product_with_base_and_variant_images(self):
         res = self._post("/admin/core/mahsulot/add/", {
-            "nomi": "Amortizator", "tavsifi": "Orqa", "narx": "300000", "avtomobillar": [self.cobalt.pk],
+            "nomi": "Amortizator", "tavsifi": "Orqa", "narx": "300000", "saytda": "on", "avtomobillar": [self.cobalt.pk],
             "yangi_rasmlar": [self._img("a.png"), self._img("b.png")],
             "variantlar-0-avtomobil": self.damas.pk, "variantlar-0-nomi": "Amortizator Damas",
             "variantlar-0-narx": "200000", "variantlar-0-tavsifi": "",
@@ -198,7 +198,7 @@ class AdminImageUploadTests(TestCase):
         # Tahrirlash: bitta variant rasmini o'chirish va asosiy rasmni almashtirish
         ikkinchi = m.rasmlar.order_by("id").last()
         res = self._post(f"/admin/core/mahsulot/{m.pk}/change/", {
-            "nomi": "Amortizator", "tavsifi": "Orqa", "narx": "300000", "avtomobillar": [self.cobalt.pk],
+            "nomi": "Amortizator", "tavsifi": "Orqa", "narx": "300000", "saytda": "on", "avtomobillar": [self.cobalt.pk],
             "asosiy_rasm": ikkinchi.pk,
             "variantlar-INITIAL_FORMS": "1",
             "variantlar-0-id": v.pk, "variantlar-0-mahsulot": m.pk,

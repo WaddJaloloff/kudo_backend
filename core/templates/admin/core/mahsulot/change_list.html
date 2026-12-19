@@ -1,0 +1,98 @@
+{% extends "admin/change_list.html" %}
+{% load static %}
+{% block extrastyle %}{{ block.super }}
+<style>
+  .mf-panel { background:#fff; border:1px solid #e5e7eb; border-radius:10px; padding:12px 14px; margin-bottom:14px; }
+  .mf-qator { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:8px; }
+  .mf-qator:last-child { margin-bottom:0; }
+  .mf-nomi { font-weight:600; color:#6b7280; min-width:72px; font-size:13px; }
+  .mf-tanlov { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  .mf-dd { position:relative; }
+  .mf-dd > summary { list-style:none; cursor:pointer; }
+  .mf-dd > summary::-webkit-details-marker { display:none; }
+  .mf-dd-panel { position:absolute; z-index:1050; top:calc(100% + 4px); left:0; width:300px; background:#fff;
+                 border:1px solid #e5e7eb; border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,.12); padding:8px; }
+  .mf-dd-panel input[type=search] { width:100%; margin-bottom:6px; }
+  .mf-dd-list { max-height:280px; overflow:auto; }
+  .mf-dd-list label { display:flex; align-items:center; gap:8px; padding:5px 6px; border-radius:6px; margin:0; cursor:pointer; font-weight:400; }
+  .mf-dd-list label:hover { background:#f3f4f6; }
+  .belgi-tugma { min-width:84px; white-space:nowrap; }
+  .belgi-tugma[disabled] { opacity:.6; }
+</style>
+{% endblock %}
+{% block result_list %}
+<div class="mf-panel">
+  {% for g in tugma_guruhlari %}
+  <div class="mf-qator">
+    <span class="mf-nomi">{{ g.nomi }}</span>
+    {% for t in g.tugmalar %}
+    <a href="{{ t.url }}" class="btn btn-sm {% if t.faol %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+      {{ t.nomi }}{% if t.soni is not None %} <span class="badge {% if t.faol %}badge-light{% else %}badge-secondary{% endif %} ml-1">{{ t.soni }}</span>{% endif %}
+    </a>
+    {% endfor %}
+  </div>
+  {% endfor %}
+  <div class="mf-qator mf-tanlov">
+    <span class="mf-nomi">Tanlash</span>
+    {% for kalit, nomi, royxat in tanlovlar %}
+    <details class="mf-dd" data-kalit="{{ kalit }}">
+      <summary class="btn btn-sm btn-outline-secondary"><i class="fas fa-list-ul mr-1"></i>{{ nomi }} <span class="badge badge-primary mf-son"></span> <i class="fas fa-caret-down ml-1"></i></summary>
+      <div class="mf-dd-panel">
+        <input type="search" class="form-control form-control-sm" placeholder="Qidirish...">
+        <div class="mf-dd-list">
+          {% for pk, n, tanlangan in royxat %}<label><input type="checkbox" value="{{ pk }}" {% if tanlangan %}checked{% endif %}> {{ n }}</label>{% endfor %}
+        </div>
+      </div>
+    </details>
+    {% endfor %}
+    <button type="button" id="mf-qollash" class="btn btn-sm btn-primary">Filtrlash</button>
+    {% if filtr_bor %}<a href="?" class="btn btn-sm btn-link text-danger">Filtrlarni tozalash</a>{% endif %}
+  </div>
+</div>
+{{ block.super }}
+{% endblock %}
+{% block extrajs %}{{ block.super }}
+<script>
+(function () {
+  function sanala() {
+    document.querySelectorAll(".mf-dd").forEach(function (d) {
+      var n = d.querySelectorAll("input[type=checkbox]:checked").length;
+      d.querySelector(".mf-son").textContent = n ? n : "";
+    });
+  }
+  sanala();
+  document.addEventListener("change", function (e) { if (e.target.closest(".mf-dd")) sanala(); });
+  document.addEventListener("input", function (e) {
+    if (!e.target.matches(".mf-dd-panel input[type=search]")) return;
+    var q = e.target.value.toLowerCase();
+    e.target.parentNode.querySelectorAll("label").forEach(function (l) { l.style.display = l.textContent.toLowerCase().indexOf(q) >= 0 ? "" : "none"; });
+  });
+  document.addEventListener("click", function (e) {
+    document.querySelectorAll(".mf-dd[open]").forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute("open"); });
+  });
+  document.getElementById("mf-qollash").addEventListener("click", function () {
+    var p = new URLSearchParams(window.location.search);
+    p.delete("p");
+    document.querySelectorAll(".mf-dd").forEach(function (d) {
+      var v = Array.from(d.querySelectorAll("input[type=checkbox]:checked")).map(function (o) { return o.value; }).join(",");
+      if (v) p.set(d.dataset.kalit, v); else p.delete(d.dataset.kalit);
+    });
+    window.location.search = p.toString();
+  });
+  // kudo.uz / Optom tugmalari — sahifa qayta yuklanmasdan
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest(".belgi-tugma");
+    if (!b) return;
+    e.preventDefault();
+    b.disabled = true;
+    fetch(b.dataset.url, { method: "POST", headers: { "X-CSRFToken": csrf() }, credentials: "same-origin" })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d.html) { var w = document.createElement("div"); w.innerHTML = d.html; var td = b.parentNode; td.innerHTML = ""; while (w.firstChild) td.appendChild(w.firstChild); }
+        else { b.disabled = false; b.title = d.xato || "Xato"; }
+      })
+      .catch(function () { b.disabled = false; });
+  });
+})();
+</script>
+{% endblock %}

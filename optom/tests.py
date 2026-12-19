@@ -329,12 +329,52 @@ class AdminTests(Asos):
         Mahsulot.objects.create(nomi="Saytdagi", tavsifi="t", narx=5000)
         for url in ("/admin/optom/optomariza/", f"/admin/optom/optomariza/{a.id}/change/",
                     "/admin/optom/optommijoz/", f"/admin/optom/optommijoz/{self.mijoz.id}/change/",
-                    "/admin/optom/optommahsulot/", "/admin/optom/optomchegirma/", "/admin/"):
+                    "/admin/core/mahsulot/", "/admin/core/mahsulot/?saytda=ha&optomda=yoq&qoldiq=bor&kat=1,2&mashina=3",
+                    "/admin/"):
             self.assertEqual(self.client.get(url).status_code, 200, url)
         a.refresh_from_db()
         self.assertEqual(a.holat, "korilmoqda")
-        self.client.post("/admin/optom/optommahsulot/import/")
-        self.assertTrue(OptomMahsulot.objects.filter(nomi="Saytdagi", faol=False).exists())
+        menyu = self.client.get("/admin/").content.decode()
+        self.assertNotIn("/admin/auth/group/", menyu)
+        self.assertNotIn("/admin/optom/optomchegirma/", menyu)
+        self.assertNotIn("/admin/optom/optommahsulot/", menyu)
+        self.assertNotIn("/admin/core/billztovar/", menyu)
+        self.assertIn("/admin/core/botmijoz/", menyu)
+
+    def test_mahsulot_optomga_bir_bosishda(self):
+        m = Mahsulot.objects.create(nomi="Kolodka", tavsifi="t", narx=80_000, billz_sku="KL-1", billz_qoldiq=5,
+                                    pachka_soni=10)
+        r = self.client.post(f"/admin/core/mahsulot/{m.pk}/belgi/optomda/")
+        self.assertTrue(r.json()["qiymat"])
+        o = OptomMahsulot.objects.get(mahsulot=m)
+        self.assertEqual((o.faol, o.narx_dona, o.pachka_soni, o.billz_sku), (True, 80_000, 10, "KL-1"))
+        # optom narx qo'lda berilsa — o'sha
+        m.refresh_from_db()
+        m.optom_narx = 70_000
+        m.save()
+        from . import katalog
+        katalog.sinxronla(m)
+        o.refresh_from_db()
+        self.assertEqual(o.narx_dona, 70_000)
+        # o'chirilsa — jadvaldan yashiriladi
+        self.client.post(f"/admin/core/mahsulot/{m.pk}/belgi/optomda/")
+        o.refresh_from_db()
+        self.assertFalse(o.faol)
+        # saytda belgisi — chakana API
+        self.client.post(f"/admin/core/mahsulot/{m.pk}/belgi/saytda/")
+        self.assertNotIn(m.id, [p["id"] for p in self.client.get("/api/products/").json()])
+
+    def test_eski_optom_qator_mahsulotga_birlashadi(self):
+        m = Mahsulot.objects.create(nomi="Radiator", tavsifi="t", narx=500_000, billz_sku="2000000000028")
+        eski = OptomMahsulot.objects.create(nomi="Radiator (Billz)", narx_dona=1, billz_sku="2000000000028",
+                                            pachka_soni=4)
+        from . import katalog
+        katalog.hammasini_sinxronla()
+        m.refresh_from_db()
+        eski.refresh_from_db()
+        self.assertTrue(m.optomda)
+        self.assertEqual(m.pachka_soni, 4)
+        self.assertEqual((eski.mahsulot, eski.faol, eski.narx_dona), (m, True, 500_000))
 
     def test_admin_mijoz_yaratish_token(self):
         r = self.client.post("/admin/optom/optommijoz/add/", {"ism": "Vali", "telefon": "", "izoh": ""})
@@ -366,59 +406,3 @@ class AdminTests(Asos):
         self.assertEqual([q.ozgarish for q in a.qatorlar.order_by("id")], ["ozgardi", "ozgardi", "yangi"])
         # yuborilgandan keyin tahrir yopiq
         self.assertNotContains(self.client.get(f"/admin/optom/optomariza/{a.id}/change/"), 'name="_yuborish"')
-
-
-def _billz_tovar(sku, nomi, chakana, optom=0, qoldiq=5):
-    return {"id": sku, "sku": sku, "barcode": "", "name": nomi, "main_image_url_full": "https://cdn/x.jpg",
-            "shop_measurement_values": [{"shop_id": "S", "active_measurement_value": qoldiq}],
-            "shop_prices": [{"shop_id": "S", "retail_price": chakana}],
-            "product_supplier_stock": [{"shop_id": "S", "wholesale_price": optom}]}
-
-
-@override_settings(**{**TEST, "BILLZ_ENABLED": True, "BILLZ_SECRET_TOKEN": "t", "BILLZ_SHOP_ID": "S",
-                      "BILLZ_SYNC_INLINE": True})
-class BillzNarxTests(Asos):
-    def test_narx_qoldiq_va_yangi_tovar(self):
-        from . import billz_narx
-        self.m1.billz_sku = "SKU-1"
-        self.m1.save()
-        tovarlar = [_billz_tovar("SKU-1", "Amortizator", 300_000, optom=250_000, qoldiq=6),
-                    _billz_tovar("SKU-2", "Radiator", 500_000, qoldiq=3)]
-        with mock.patch("core.billz.tovarlar", return_value=iter(tovarlar)):
-            n = billz_narx.yangila()
-        self.assertEqual((n["yangilandi"], n["qoshildi"], n["chakana"]), (1, 1, 1))
-        self.m1.refresh_from_db()
-        self.assertEqual((self.m1.narx_dona, self.m1.billz_qoldiq), (250_000, 6))
-        yangi = OptomMahsulot.objects.get(billz_sku="SKU-2")
-        self.assertEqual((yangi.narx_dona, yangi.nomi, yangi.faol), (500_000, "Radiator", True))
-        self.assertEqual(yangi.rasm_manzil(), "https://cdn/x.jpg")
-        # qayta yangilash takror qo'shmaydi
-        with mock.patch("core.billz.tovarlar", return_value=iter(tovarlar)):
-            n = billz_narx.yangila()
-        self.assertEqual((n["yangilandi"], n["qoshildi"]), (2, 0))
-
-    def test_admin_tugmasi(self):
-        User.objects.create_superuser("a", "a@a.uz", "p")
-        self.c.login(username="a", password="p")
-        with mock.patch("core.billz.tovarlar", return_value=iter([_billz_tovar("SKU-9", "Kolodka", 70_000)])):
-            r = self.c.post("/admin/optom/optommahsulot/billz/", follow=True)
-        self.assertContains(r, "yangi qo&#x27;shildi: 1")
-        self.assertContains(r, "Narxlarni Billz")
-
-
-@override_settings(**{**TEST, "BILLZ_ENABLED": True, "BILLZ_SECRET_TOKEN": "t", "BILLZ_SHOP_ID": "S",
-                      "BILLZ_SYNC_INLINE": True, "BILLZ_MOSLASH_ISTISNO": "KUDO-OPT"})
-class BillzTakrorSkuTests(Asos):
-    def test_takror_sku_shtrix_kod_bilan_ajratiladi(self):
-        from . import billz_narx
-        a = {**_billz_tovar("X-1", "Nexia", 100_000), "barcode": "111"}
-        b = {**_billz_tovar("X-1", "Matiz", 200_000), "barcode": "222"}
-        c = {**_billz_tovar("KUDO-OPT-1", "Eski", 1), "barcode": "333"}
-        with mock.patch("core.billz.tovarlar", return_value=iter([a, b, c])):
-            n = billz_narx.yangila()
-        self.assertEqual(n["qoshildi"], 2)
-        self.assertEqual(OptomMahsulot.objects.get(billz_sku="222").narx_dona, 200_000)
-        self.assertFalse(OptomMahsulot.objects.filter(nomi="Eski").exists())
-        with mock.patch("core.billz.tovarlar", return_value=iter([a, b])):
-            n = billz_narx.yangila()
-        self.assertEqual((n["yangilandi"], n["qoshildi"]), (2, 0))

@@ -1,14 +1,16 @@
 from django.core.management.base import BaseCommand
 
-from optom import billz_narx
+from core import billz_katalog
+from optom import katalog
 
 
 class Command(BaseCommand):
-    help = "Optom jadvalidagi narx, qoldiq va rasmlarni Billz'dan yangilaydi"
+    help = "Billz katalogini yangilaydi (bog'lanmagan tovarlar mahsulot bo'lib qo'shiladi) va optom jadvalini qayta tuzadi"
 
     def add_arguments(self, parser):
-        parser.add_argument("--qoshmaslik", action="store_true", help="Jadvalda yo'q Billz tovarlarini qo'shmaslik")
+        parser.add_argument("--billzsiz", action="store_true", help="Billz'ga murojaat qilmasdan faqat optomni qayta tuzish")
 
     def handle(self, *args, **opts):
-        n = billz_narx.yangila(yangilarini_qosh=not opts["qoshmaslik"])
-        self.stdout.write(str(n))
+        if not opts["billzsiz"]:
+            self.stdout.write(str(billz_katalog.yangila()))
+        self.stdout.write(f"optom faol qatorlar: {katalog.hammasini_sinxronla()}")

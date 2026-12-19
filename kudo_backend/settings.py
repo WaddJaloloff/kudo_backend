@@ -200,10 +200,9 @@ JAZZMIN_SETTINGS = {
     "changeform_format_overrides": {"core.mahsulot": "single", "optom.optomariza": "single"},
     # Menyu bo'limlari (core/admin.py dagi ADMIN_BOLIMLARI) va tartibi
     "order_with_respect_to": [
-        "savdo", "savdo.buyurtma", "savdo.botmijoz", "savdo.paymetranzaksiya",
-        "katalog", "katalog.mahsulot", "katalog.billztovar", "katalog.mahsulotkategoriya", "katalog.avtomobil",
-        "optom", "optom.optomariza", "optom.optommijoz", "optom.optommahsulot", "optom.optomchegirma",
-        "optom.optomtolov",
+        "savdo", "savdo.buyurtma", "savdo.paymetranzaksiya",
+        "katalog", "katalog.mahsulot", "katalog.mahsulotkategoriya", "katalog.avtomobil",
+        "optom", "optom.optomariza", "optom.optommijoz", "optom.botmijoz", "optom.optomtolov",
         "himoya", "himoya.tasdiqlovchiset", "himoya.telegramfoydalanuvchi",
         "auth",
     ],
@@ -220,6 +219,7 @@ JAZZMIN_SETTINGS = {
         "optom": "fas fa-warehouse",
         "optom.optomariza": "fas fa-file-invoice",
         "optom.optommijoz": "fas fa-user-tie",
+        "optom.botmijoz": "fab fa-telegram-plane",
         "optom.optommahsulot": "fas fa-table",
         "optom.optomchegirma": "fas fa-percent",
         "optom.optomtolov": "fas fa-money-check",

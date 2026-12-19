@@ -63,6 +63,24 @@ class Mahsulot(models.Model):
         "Saytda ko'rinadi", default=True, editable=False,
         help_text="Billz'da qoldiq tugasa avtomatik o'chadi, qoldiq kelsa yana yoqiladi",
     )
+    # Qayerda sotiladi (admin bir bosishda yoqadi/o'chiradi)
+    saytda = models.BooleanField(
+        "kudo.uz'da", default=True,
+        help_text="Chakana saytda ko'rsatish. Billz'da qoldiq tugasa baribir yashiriladi",
+    )
+    optomda = models.BooleanField("Optomda", default=False, help_text="Optom do'kon jadvalida ko'rsatish")
+    pachka_soni = models.PositiveIntegerField(
+        "1 pachkada necha dona", default=1, help_text="Optom uchun. 1 bo'lsa mijoz faqat dona bilan oladi",
+    )
+    optom_narx = models.PositiveIntegerField(
+        "Optom narx (1 dona, so'm)", null=True, blank=True,
+        help_text="Bo'sh qolsa — Billz'dagi optom narx, u ham bo'lmasa chakana narx",
+    )
+    keladi_sana = models.DateField(
+        "Qachon keladi", null=True, blank=True,
+        help_text="Omborda yo'q bo'lsa optom mijozga ko'rsatiladi: «Omborda yo'q, 25-dekabrda keladi»",
+    )
+    billzdan = models.BooleanField("Billz'dan avtomatik qo'shilgan", default=False, editable=False)
     yaratilgan_vaqti = models.DateTimeField("Yaratilgan vaqti", auto_now_add=True)
 
     def __str__(self):
@@ -323,6 +341,7 @@ class BillzTovar(models.Model):
     sku = models.CharField("SKU", max_length=200, blank=True, default="")
     barcode = models.CharField("Shtrix-kod", max_length=200, blank=True, default="")
     narx = models.PositiveIntegerField("Chakana narx", default=0)
+    optom_narx = models.PositiveIntegerField("Optom narx (Billz)", default=0)
     qoldiq = models.IntegerField("Qoldiq", default=0)
     rasm_url = models.URLField("Rasm", max_length=500, blank=True, default="")
     mahsulot = models.ForeignKey(
