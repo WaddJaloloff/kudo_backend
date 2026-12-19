@@ -1,4 +1,4 @@
-name: Dev server ops (faqat /root/kudo_dev) — sinov mijoz 3
+name: Dev server ops (faqat /root/kudo_dev) — deploy
 
 on:
   push:
@@ -18,26 +18,6 @@ jobs:
             out() { printf '%s' "$1" | tail -c 3500 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g'; }
             n() { echo "::notice title=$1::$(out "$2")"; }
             set +e
-            cat > /tmp/claude_pub.pem <<'PUB'
-            -----BEGIN PUBLIC KEY-----
-            MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAiSc3sQRgBLco1UoXFFrn
-            r/v9Mb3me6KF/WYWBd9tWV/GX/z8ZwO1FwOb2UpJ2ckWKz3FD8bM50zqmsa6MGsU
-            txq2DVivI7uD6KMpmg2sO8n3Y/TvAHBHHIa2NfkejwYC3IdQRdN59TDPa1d2ybGs
-            8sAO0xq4kxI28+oIO2CeMTNiTAw5oxCoK/Uau1X2lSfqFvGX8iltQp2crCcXwIpN
-            GjFAnAvEIu16qFsWY3rpE19HZy6THjGumPA4rDRKdWtOTpXQIWiIMDsbPoNGAi71
-            sWJTuoZw3L0hprMdgnYXYwOJqTEi28X/hDTB67ytuf6sPNi/RkvVC9okOnXGSMyX
-            SwIDAQAB
-            -----END PUBLIC KEY-----
-            PUB
-            sed -i 's/^ *//' /tmp/claude_pub.pem
-            cd /root/kudo_dev
-            T=$(venv/bin/python manage.py shell -c "
-            from optom.models import OptomMijoz
-            n = OptomMijoz.objects.filter(ism__startswith='Test optom mijoz').count() + 1
-            m = OptomMijoz.objects.create(ism=f'Test optom mijoz {n}')
-            print(m.ism + '|' + m.token)
-            " 2>&1 | tail -1)
-            ENC=$(printf '%s' "${T#*|}" | openssl pkeyutl -encrypt -pubin -inkey /tmp/claude_pub.pem | base64 -w0)
-            n T "${T%%|*} $ENC"
-            rm -f /tmp/claude_pub.pem
+            R=$(/root/deploy_kudo_dev.sh feature/optom 2>&1; systemctl restart kudo_optom_bot_dev; echo "optom bot: $(systemctl is-active kudo_optom_bot_dev)")
+            n D "$R"
             true
