@@ -15,7 +15,7 @@ def _chegirmalar():
 
 
 def _mijoz_json(m):
-    return {"ism": m.ism}
+    return {"ism": m.nomi}
 
 
 class _Mijoz(APIView):

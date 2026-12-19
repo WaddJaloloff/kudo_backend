@@ -109,10 +109,15 @@ def kirish_qayd(mijoz, user):
     yangi = bool(user and user.get("id") and not mijoz.telegram_id)
     if user and user.get("id"):
         mijoz.telegram_id = int(user["id"])
-        mijoz.telegram_username = f"@{user['username']}" if user.get("username") else ""
+        if user.get("username"):
+            mijoz.telegram_username = f"@{user['username']}"
+        if not mijoz.kontakt_ism and yangi:
+            mijoz.kontakt_ism = " ".join(filter(None, [user.get("first_name"), user.get("last_name")]))[:200]
+            maydonlar.append("kontakt_ism")
         maydonlar += ["telegram_id", "telegram_username"]
     mijoz.save(update_fields=maydonlar)
-    if yangi:  # Telegram endigina bog'landi — bot telefon, ism, manzilni so'raydi
+    if yangi:  # Telegram endigina bog'landi — avvalgi foydalanuvchi yozuvi qo'shiladi, bot savollarni so'raydi
+        mijoz.birlashtir()
         from . import bot_savol
         try:
             bot_savol.sora(mijoz)

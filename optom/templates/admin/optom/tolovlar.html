@@ -1,0 +1,30 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<style>
+.tl-g{display:flex;flex-wrap:wrap;gap:16px;margin-bottom:12px;align-items:flex-end}
+.tl-g .lbl{font-size:12px;color:#64748b;margin-bottom:4px}
+.tl-g a{display:inline-block;padding:4px 10px;border:1px solid #cbd5e1;border-radius:16px;margin:0 4px 4px 0;font-size:13px;color:#334155;text-decoration:none}
+.tl-g a.on{background:#1e293b;color:#fff;border-color:#1e293b}
+.tl-t{width:100%;border-collapse:collapse;background:#fff}
+.tl-t th,.tl-t td{padding:8px 10px;border-bottom:1px solid #e2e8f0;text-align:left;font-size:14px}
+.tl-t td.s{text-align:right;white-space:nowrap}
+.h2{color:#15803d;font-weight:600}.h1{color:#b45309}.h-1,.h-2{color:#b91c1c}
+</style>
+<div class="tl-g">
+  {% for nom, tugmalar in guruhlar %}<div><div class="lbl">{{ nom }}</div>{% for t in tugmalar %}<a href="{{ t.url }}" class="{% if t.tanlangan %}on{% endif %}">{{ t.nom }}</a>{% endfor %}</div>{% endfor %}
+  <form method="get"><input type="hidden" name="manba" value="{{ request.GET.manba }}"><input type="hidden" name="tizim" value="{{ request.GET.tizim }}"><input type="hidden" name="holat" value="{{ request.GET.holat }}">
+    <input type="text" name="q" value="{{ q }}" placeholder="ID, mijoz yoki raqam" class="form-control form-control-sm" style="width:220px;display:inline-block"> <button class="btn btn-sm btn-primary">Qidirish</button></form>
+</div>
+<p>Jami {{ qatorlar|length }} ta. To'langanlar summasi: <b>{{ jami }}</b></p>
+<table class="tl-t">
+  <thead><tr><th>Vaqt</th><th>Qayerdan</th><th>Tizim</th><th>Nima uchun</th><th>Mijoz</th><th style="text-align:right">Summa</th><th>Holat</th><th>Tranzaksiya</th></tr></thead>
+  <tbody>
+  {% for r in qatorlar %}<tr>
+    <td>{{ r.vaqt_k|date:"d.m.Y H:i"|default:"—" }}</td><td>{{ r.manba }}</td><td>{{ r.tizim }}</td>
+    <td><a href="{{ r.nima_url }}">{{ r.nima }}</a></td><td>{{ r.kim|default:"—" }}</td>
+    <td class="s">{{ r.summa_k }}</td><td class="h{{ r.holat }}">{{ r.holat_k }}</td>
+    <td><a href="{{ r.url }}" style="font-family:monospace;font-size:12px">{{ r.id|truncatechars:18 }}</a></td>
+  </tr>{% empty %}<tr><td colspan="8" style="text-align:center;color:#64748b;padding:24px">To'lovlar yo'q</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}

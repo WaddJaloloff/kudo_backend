@@ -22,10 +22,11 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "kudo_backend.settings")
 django.setup()
 
 from django.conf import settings  # noqa: E402
-from django.db import close_old_connections  # noqa: E402
+from django.db import close_old_connections, models  # noqa: E402
 
 from core import payme  # noqa: E402
-from core.models import BotMijoz, Buyurtma  # noqa: E402
+from core.models import Buyurtma  # noqa: E402
+from optom.models import OptomMijoz  # noqa: E402  (buyurtma bot foydalanuvchilari ham shu jadvalda)
 from core.geokod import manzil_nomi  # noqa: E402
 from core.pricing import som  # noqa: E402
 from core.telefon import NAMUNA, uz_telefon  # noqa: E402
@@ -53,15 +54,18 @@ def username(user):
 
 
 def mijoz_saqla(user, **extra):
-    m, _ = BotMijoz.objects.get_or_create(telegram_id=user.id)
-    m.telegram_username = username(user)
-    m.faol = True
+    m = OptomMijoz.telegramdan(user.id, username(user), " ".join(filter(None, [user.first_name, user.last_name])))
+    m.buyurtma_botda = True
+    m.bot_faol = True
     for k, v in extra.items():
         setattr(m, k, v)
-    if not m.ism:
-        m.ism = " ".join(filter(None, [user.first_name, user.last_name]))
     m.save()
     return m
+
+
+def mijoz_top(tg_id):
+    return OptomMijoz.objects.filter(telegram_id=tg_id).order_by(
+        models.F("token").asc(nulls_last=True), "pk").first()
 
 
 def joriy_qoralama(chat_id, qadam=None):
@@ -100,7 +104,7 @@ ORQAGA = "⬅️ Orqaga"
 
 
 def _oldingi_bor(mijoz):
-    return bool(mijoz and (mijoz.oxirgi_lat is not None or mijoz.oxirgi_manzil))
+    return bool(mijoz and (mijoz.oxirgi_lat is not None or mijoz.manzil))
 
 
 def xarita_url(mijoz=None):
@@ -132,7 +136,7 @@ def manzil_sora(chat_id, mijoz=None):
     else:
         matn += "🗺 Boshqa joy — <b>📎 → Joylashuv</b> orqali xaritada belgilang\n"
     if _oldingi_bor(mijoz):
-        oldingi = mijoz.oxirgi_manzil or "xaritadagi nuqta"
+        oldingi = mijoz.manzil or "xaritadagi nuqta"
         matn += f"🏠 <b>Oldingi manzil</b> — {html.escape(oldingi[:120])}\n"
     matn += "✍️ <b>Yozib yuborish</b> — manzilni so'z bilan yozish"
     bot.send_message(chat_id, matn, reply_markup=kb)
@@ -177,8 +181,8 @@ def _manzil_saqla(message, b, lat=None, lon=None, manzil=""):
     b.manzil = (manzil or "")[:500]
     b.bot_qadam = "tasdiq"
     b.save(update_fields=["latitude", "longitude", "manzil", "bot_qadam"])
-    BotMijoz.objects.filter(telegram_id=message.from_user.id).update(
-        oxirgi_manzil=b.manzil, oxirgi_lat=b.latitude, oxirgi_lon=b.longitude)
+    OptomMijoz.objects.filter(telegram_id=message.from_user.id).update(
+        manzil=b.manzil, oxirgi_lat=b.latitude, oxirgi_lon=b.longitude)
     tasdiq_sora(message.chat.id, b)
 
 
@@ -239,7 +243,7 @@ def _telefon_qabul(message, telefon, ism=""):
         return False
     mijoz = mijoz_saqla(message.from_user, telefon=telefon)
     b.telefon = telefon
-    b.ism = ism or mijoz.ism
+    b.ism = ism or mijoz.kontakt_ism
     b.bot_qadam = "manzil"
     b.save(update_fields=["telefon", "ism", "bot_qadam"])
     manzil_sora(message.chat.id, mijoz)
@@ -292,7 +296,7 @@ def web_app_data(message):
         if not (-90 <= lat <= 90 and -180 <= lon <= 180):
             raise ValueError
     except (ValueError, KeyError, TypeError):
-        manzil_sora(message.chat.id, BotMijoz.objects.filter(telegram_id=message.from_user.id).first())
+        manzil_sora(message.chat.id, mijoz_top(message.from_user.id))
         return
     _nuqta_qabul(message, b, lat, lon)
 
@@ -307,7 +311,7 @@ def text(message):
                          disable_web_page_preview=True)
         return
     t = message.text.strip()
-    mijoz = BotMijoz.objects.filter(telegram_id=message.from_user.id).first()
+    mijoz = mijoz_top(message.from_user.id)
 
     if b.bot_qadam == "telefon":
         if mijoz and mijoz.telefon and t == f"✅ {mijoz.telefon}":
@@ -321,7 +325,7 @@ def text(message):
 
     elif b.bot_qadam == "manzil":
         if t == OLDINGI_MANZIL and _oldingi_bor(mijoz):
-            _manzil_saqla(message, b, mijoz.oxirgi_lat, mijoz.oxirgi_lon, mijoz.oxirgi_manzil)
+            _manzil_saqla(message, b, mijoz.oxirgi_lat, mijoz.oxirgi_lon, mijoz.manzil)
         elif t == YOZAMAN:
             kb = types.ReplyKeyboardMarkup(resize_keyboard=True)
             kb.add(types.KeyboardButton(ORQAGA))
@@ -414,14 +418,14 @@ def rassilka(message):
         bot.send_message(message.chat.id, "Yuboriladigan xabarga reply qilib /rassilka yozing.")
         return
     ok = xato = 0
-    for mijoz in BotMijoz.objects.filter(faol=True).iterator():
+    for mijoz in OptomMijoz.objects.filter(buyurtma_botda=True, bot_faol=True).iterator():
         try:
             bot.copy_message(mijoz.telegram_id, message.chat.id, message.reply_to_message.message_id)
             ok += 1
         except ApiTelegramException as e:
             xato += 1
             if e.error_code == 403:
-                BotMijoz.objects.filter(pk=mijoz.pk).update(faol=False)
+                OptomMijoz.objects.filter(pk=mijoz.pk).update(bot_faol=False)
     bot.send_message(message.chat.id, f"✅ Yuborildi: {ok}\n⚠️ Yetmadi: {xato}")
 
 

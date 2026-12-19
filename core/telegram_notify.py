@@ -112,8 +112,8 @@ def _send_status(buyurtma_id, holat):
         return
     resp = _api("sendMessage", {"chat_id": b.telegram_id, "text": shablon.format(id=b.id)})
     if resp is not None and resp.status_code == 403:  # mijoz botni bloklagan
-        from .models import BotMijoz
-        BotMijoz.objects.filter(telegram_id=b.telegram_id).update(faol=False)
+        from optom.models import OptomMijoz
+        OptomMijoz.objects.filter(telegram_id=b.telegram_id, buyurtma_botda=True).update(bot_faol=False)
 
 
 def send_order_notification(buyurtma_id):

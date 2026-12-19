@@ -200,17 +200,17 @@ JAZZMIN_SETTINGS = {
     "changeform_format_overrides": {"core.mahsulot": "single", "optom.optomariza": "single"},
     # Menyu bo'limlari (core/admin.py dagi ADMIN_BOLIMLARI) va tartibi
     "order_with_respect_to": [
-        "savdo", "savdo.buyurtma", "savdo.paymetranzaksiya",
+        "savdo", "savdo.buyurtma", "savdo.optomtolov",
         "katalog", "katalog.mahsulot", "katalog.mahsulotkategoriya", "katalog.avtomobil",
-        "optom", "optom.optomariza", "optom.optommijoz", "optom.botmijoz", "optom.optomtolov",
+        "optom", "optom.optomariza", "optom.optommijoz",
         "himoya", "himoya.tasdiqlovchiset", "himoya.telegramfoydalanuvchi",
         "auth",
     ],
     "icons": {
         "savdo": "fas fa-shopping-cart",
         "savdo.buyurtma": "fas fa-receipt",
-        "savdo.botmijoz": "fab fa-telegram-plane",
         "savdo.paymetranzaksiya": "fas fa-credit-card",
+        "savdo.optomtolov": "fas fa-money-check",
         "katalog": "fas fa-boxes",
         "katalog.mahsulot": "fas fa-box",
         "katalog.billztovar": "fas fa-link",
@@ -219,7 +219,6 @@ JAZZMIN_SETTINGS = {
         "optom": "fas fa-warehouse",
         "optom.optomariza": "fas fa-file-invoice",
         "optom.optommijoz": "fas fa-user-tie",
-        "optom.botmijoz": "fab fa-telegram-plane",
         "optom.optommahsulot": "fas fa-table",
         "optom.optomchegirma": "fas fa-percent",
         "optom.optomtolov": "fas fa-money-check",

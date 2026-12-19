@@ -7,7 +7,9 @@ from unittest import mock
 
 from django.test import TestCase, override_settings
 
-from .models import BotMijoz, Buyurtma
+from optom.models import OptomMijoz as BotMijoz
+
+from .models import Buyurtma
 
 TG_ID = 555
 

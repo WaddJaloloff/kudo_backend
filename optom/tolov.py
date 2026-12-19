@@ -256,7 +256,7 @@ def _u_param(params):
 
 
 def _u_data(a):
-    return {"account": {"value": str(a.id)}, "fio": {"value": a.mijoz.ism}}
+    return {"account": {"value": str(a.id)}, "fio": {"value": a.mijoz.nomi}}
 
 
 def _u_ariza(params, tiyin=None):

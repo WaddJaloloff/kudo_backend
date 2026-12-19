@@ -1,9 +1,9 @@
 from django.contrib import admin
 from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import redirect
-from django.urls import path
+from django.urls import path, reverse
 from openpyxl import Workbook
 from .models import (
     Avtomobil,
@@ -16,7 +16,6 @@ from .models import (
     TelegramFoydalanuvchi,
     Buyurtma,
     MahsulotVarianti,
-    BotMijoz,
     PaymeTranzaksiya,
     BillzTovar,
 )
@@ -547,17 +546,17 @@ class BuyurtmaAdmin(admin.ModelAdmin):
     mahsulotlar_jadval.short_description = "Mahsulotlar"
 
 
-@admin.register(BotMijoz)
-class BotMijozAdmin(admin.ModelAdmin):
-    list_display = ("id", "ism", "telefon", "telegram_username", "telegram_id", "faol", "yaratilgan_vaqti")
-    search_fields = ("ism", "telefon", "telegram_username")
-    list_filter = ("faol",)
-
-
 @admin.register(PaymeTranzaksiya)
 class PaymeTranzaksiyaAdmin(admin.ModelAdmin):
+    """Menyuda alohida ko'rinmaydi — «To'lovlar» (optom to'lovlar bilan bitta ro'yxat)."""
     list_display = ("payme_id", "buyurtma", "summa", "holat")
     readonly_fields = [f.name for f in PaymeTranzaksiya._meta.fields]
+
+    def get_model_perms(self, request):
+        return {}
+
+    def changelist_view(self, request, extra_context=None):
+        return HttpResponseRedirect(reverse("admin:optom_optomtolov_changelist") + "?manba=sayt")
 
 
 # 📊 Bosh sahifa (dashboard) statistikasi
@@ -588,24 +587,23 @@ def _bolimli_app_list(request, app_label=None):
     if app_label:
         return apps
     natija = []
-    # Buyurtma bot foydalanuvchilari — «Optom» bo'limida, optom mijozlar yonida
-    bot_mijoz = None
+    # To'lovlar (sayt Payme + optom) — «Savdo» bo'limida bitta joyda
+    tolovlar = None
     for app in apps:
-        if app["app_label"] == "core":
+        if app["app_label"] == "optom":
             for mdl in app["models"]:
-                if mdl["object_name"] == "BotMijoz":
-                    bot_mijoz = mdl
-            app["models"] = [mdl for mdl in app["models"] if mdl["object_name"] != "BotMijoz"]
+                if mdl["object_name"] == "OptomTolov":
+                    tolovlar = {**mdl, "name": "To'lovlar"}
+            app["models"] = [mdl for mdl in app["models"] if mdl["object_name"] != "OptomTolov"]
     for app in apps:
-        if app["app_label"] == "optom" and bot_mijoz:
-            app["models"].append(bot_mijoz)
-            bot_mijoz = None
         if app["app_label"] != "core":
             natija.append(app)
             continue
         modellar = {m["object_name"]: m for m in app["models"]}
         for label, nomi, nomlar in ADMIN_BOLIMLARI:
             bolim = [modellar.pop(n) for n in nomlar if n in modellar]
+            if label == "savdo" and tolovlar:
+                bolim.append(tolovlar)
             if bolim:
                 natija.append({**app, "name": nomi, "app_label": label, "models": bolim})
         if modellar:

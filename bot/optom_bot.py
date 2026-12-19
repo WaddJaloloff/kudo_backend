@@ -59,8 +59,23 @@ def klaviatura():
     return kb
 
 
+def _ism(user):
+    return " ".join(filter(None, [user.first_name, user.last_name]))
+
+
+def _username(user):
+    return f"@{user.username}" if user.username else ""
+
+
+def foydalanuvchi(user):
+    """Botga yozgan har bir Telegram foydalanuvchi «Optom mijozlar»da ko'rinadi (token kiritgunicha — tokensiz)."""
+    return OptomMijoz.telegramdan(user.id, _username(user), _ism(user))
+
+
 @bot.message_handler(commands=["start", "help"], chat_types=["private"])
 def start(m):
+    close_old_connections()
+    foydalanuvchi(m.from_user)
     stiker_yubor(m.chat.id)
     bot.send_message(
         m.chat.id,
@@ -76,24 +91,19 @@ def start(m):
 @bot.message_handler(content_types=["contact"], chat_types=["private"])
 def kontakt(m):
     close_old_connections()
-    mijoz = OptomMijoz.objects.filter(telegram_id=m.from_user.id, faol=True).first()
-    if not mijoz:
-        bot.send_message(m.chat.id, f"Avval «{TUGMA}» tugmasini bosib, kodingizni kiriting",
-                         reply_markup=klaviatura())
-        return
     if m.contact.user_id and m.contact.user_id != m.from_user.id:
         bot.send_message(m.chat.id, "O'zingizning raqamingizni «Raqamni yuborish» tugmasi bilan yuboring.")
         return
-    if mijoz.bot_qadam != bot_savol.TELEFON:
-        mijoz.bot_qadam = bot_savol.TELEFON
+    mijoz = foydalanuvchi(m.from_user)
+    mijoz.bot_qadam = bot_savol.TELEFON
     bot_savol.javob(mijoz, kontakt_telefon=m.contact.phone_number)
 
 
 @bot.message_handler(func=lambda m: True, chat_types=["private"])
 def boshqa(m):
-    # Mijoz kodini botga yuborsa — xabarlar shu chatga kelishi uchun bog'laymiz
     matn = (m.text or "").strip()
     close_old_connections()
+    # Mijoz kodini botga yuborsa — kod shu Telegram akkauntga bog'lanadi va foydalanuvchi bilan birlashadi
     mijoz = OptomMijoz.objects.filter(token=matn).first() if 15 <= len(matn) <= 40 else None
     if mijoz:
         if not mijoz.faol:
@@ -102,24 +112,32 @@ def boshqa(m):
         if mijoz.telegram_id and mijoz.telegram_id != m.from_user.id:
             bot.send_message(m.chat.id, "Bu kod avval ishlatilgan. Admindan yangi kod oling!\nhttps://t.me/KUDO_UZB")
             return
+        yangi = not mijoz.telegram_id
         mijoz.telegram_id = m.from_user.id
-        mijoz.telegram_username = f"@{m.from_user.username}" if m.from_user.username else ""
-        mijoz.save(update_fields=["telegram_id", "telegram_username"])
-        bot.send_message(m.chat.id, f"{mijoz.ism}, arizalaringiz bo'yicha xabarlar shu yerga keladi.\n\n"
+        if m.from_user.username:
+            mijoz.telegram_username = _username(m.from_user)
+        if not mijoz.kontakt_ism:
+            mijoz.kontakt_ism = _ism(m.from_user)[:200]
+        mijoz.save()
+        if yangi:
+            mijoz.birlashtir()
+        bot.send_message(m.chat.id, f"{mijoz.nomi}, arizalaringiz bo'yicha xabarlar shu yerga keladi.\n\n"
                                     f"Buyurtma uchun «{TUGMA}» tugmasini bosing", reply_markup=klaviatura())
         bot_savol.sora(mijoz)
         return
-    mijoz = OptomMijoz.objects.filter(telegram_id=m.from_user.id, faol=True).first()
-    if mijoz and matn:
-        if mijoz.bot_qadam and mijoz.bot_qadam != bot_savol.TAYYOR and bot_savol.javob(mijoz, matn):
-            return
-        if bot_savol.keyingi_qadam(mijoz) == bot_savol.TAYYOR or mijoz.bot_qadam == bot_savol.TAYYOR:
-            bot_savol.xabar_saqla(mijoz, matn)
-            bot.send_message(m.chat.id, "Xabaringiz menejerga yuborildi, tez orada javob beramiz.",
-                             reply_markup=klaviatura())
-            return
-    bot.send_message(m.chat.id, f"Buyurtma berish uchun pastdagi «{TUGMA}» tugmasini bosing",
-                     reply_markup=klaviatura())
+    mijoz = foydalanuvchi(m.from_user)
+    if not matn:
+        return
+    if mijoz.token and mijoz.faol and mijoz.bot_qadam and mijoz.bot_qadam != bot_savol.TAYYOR \
+            and bot_savol.javob(mijoz, matn):
+        return
+    bot_savol.xabar_saqla(mijoz, matn)
+    if mijoz.token:
+        bot.send_message(m.chat.id, "Xabaringiz menejerga yuborildi, tez orada javob beramiz.",
+                         reply_markup=klaviatura())
+    else:
+        bot.send_message(m.chat.id, f"Xabaringiz menejerga yuborildi. Optom buyurtma uchun «{TUGMA}» tugmasini "
+                                    "bosing va sizga berilgan kodni kiriting.", reply_markup=klaviatura())
 
 
 if __name__ == "__main__":

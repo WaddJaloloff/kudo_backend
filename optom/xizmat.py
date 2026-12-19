@@ -145,7 +145,7 @@ def ariza_yarat(mijoz, qatorlar, izoh=""):
     A.objects.filter(pk=ariza.pk).update(asl_jami=ariza.jami)
     _t(ariza, "mijoz", "Ariza yubordi" + (f": {izoh}" if izoh else ""))
     transaction.on_commit(lambda: adminga(
-        f"Yangi ariza #{ariza.id}\nMijoz: {html.escape(mijoz.ism)}\n"
+        f"Yangi ariza #{ariza.id}\nMijoz: {html.escape(mijoz.nomi)}\n"
         f"Mahsulotlar: {len(birlashgan)} xil\nSumma: {som(ariza.jami)}"
         + (f" ({ariza.chegirma_foiz}% chegirma bilan)" if ariza.chegirma_foiz else "")
         + (f"\nIzoh: {html.escape(izoh)}" if izoh else ""), ariza.id))
@@ -159,7 +159,7 @@ def tasdiqlash(ariza, izoh=""):
     _holat(ariza, A.TASDIQLANDI, tasdiqlangan_vaqti=timezone.now())
     _t(ariza, "mijoz", "Tasdiqladi" + (f": {izoh}" if izoh else ""))
     transaction.on_commit(lambda: (
-        adminga(f"Mijoz arizani tasdiqladi #{ariza.id}\nMijoz: {html.escape(ariza.mijoz.ism)}\nSumma: {som(ariza.jami)}", ariza.id),
+        adminga(f"Mijoz arizani tasdiqladi #{ariza.id}\nMijoz: {html.escape(ariza.mijoz.nomi)}\nSumma: {som(ariza.jami)}", ariza.id),
         billz.fonda(billz_sinxronla, ariza.pk, kalit=f"optom-{ariza.pk}"),
     ))
     return ariza
@@ -176,7 +176,7 @@ def qaytarish(ariza, izoh):
     _holat(ariza, A.QAYTARILDI)
     _t(ariza, "mijoz", f"Rozi emas: {izoh}")
     transaction.on_commit(lambda: adminga(
-        f"Mijoz arizani qaytardi #{ariza.id}\nMijoz: {html.escape(ariza.mijoz.ism)}\nIzoh: {html.escape(izoh)}", ariza.id))
+        f"Mijoz arizani qaytardi #{ariza.id}\nMijoz: {html.escape(ariza.mijoz.nomi)}\nIzoh: {html.escape(izoh)}", ariza.id))
     return ariza
 
 
@@ -204,7 +204,7 @@ def mijoz_bekor(ariza):
     _holat(ariza, A.BEKOR)
     _t(ariza, "mijoz", "Bekor qildi")
     transaction.on_commit(lambda: (
-        adminga(f"Mijoz arizani bekor qildi #{ariza.id}\nMijoz: {html.escape(ariza.mijoz.ism)}"),
+        adminga(f"Mijoz arizani bekor qildi #{ariza.id}\nMijoz: {html.escape(ariza.mijoz.nomi)}"),
         billz.fonda(billz_sinxronla, ariza.pk, kalit=f"optom-{ariza.pk}"),
     ))
     return ariza
@@ -256,7 +256,7 @@ def tolandi(ariza, usul, izoh=""):
     _holat(ariza, A.TOLANDI, tolov_usuli=usul, tolangan_vaqti=timezone.now())
     _t(ariza, "tizim", f"To'landi ({dict(A.TOLOV_USULLARI).get(usul, usul)})" + (f": {izoh}" if izoh else ""))
     transaction.on_commit(lambda: (
-        adminga(f"To'lov keldi #{ariza.id}\nMijoz: {html.escape(ariza.mijoz.ism)}\nSumma: {som(ariza.jami)} — {usul}"),
+        adminga(f"To'lov keldi #{ariza.id}\nMijoz: {html.escape(ariza.mijoz.nomi)}\nSumma: {som(ariza.jami)} — {usul}"),
         mijozga(ariza, f"Ariza #{ariza.id} uchun to'lov qabul qilindi. Rahmat! Tez orada tayyorlaymiz."),
         billz.fonda(billz_sinxronla, ariza.pk, kalit=f"optom-{ariza.pk}"),
     ))

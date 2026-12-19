@@ -29,33 +29,87 @@ def som(n):
 
 
 class OptomMijoz(models.Model):
-    ism = models.CharField("Ism / firma nomi", max_length=200)
+    """Mijoz — bitta jadvalda ikki xil yozuv bo'ladi va token kiritilganda ular bittaga birlashadi:
+      * Token: admin yaratadi (ma'lumotsiz). Mijoz hali kodini kiritmagan.
+      * Foydalanuvchi: buyurtma boti yoki optom botidan yozgan Telegram foydalanuvchi (tokensiz).
+    Foydalanuvchi tokenni kiritganda uning ma'lumotlari token yozuviga ko'chadi va bitta mijoz bo'ladi.
+    Telefon, ism va manzil bot savollariga javobdan va buyurtmalardan avtomatik to'ldiriladi."""
+
+    ism = models.CharField("Nomi / firma", max_length=200, blank=True, default="",
+                           help_text="Ixtiyoriy. Bo'sh qolsa — mijoz botda yozgan ism ko'rinadi")
     telefon = models.CharField("Telefon", max_length=20, blank=True, default="")
     izoh = models.TextField("Ichki izoh", blank=True, default="", help_text="Faqat adminlar ko'radi")
-    token = models.CharField("Kirish tokeni", max_length=40, unique=True, editable=False)
+    token = models.CharField("Kirish tokeni", max_length=40, unique=True, null=True, blank=True, default=None,
+                             editable=False)
     faol = models.BooleanField("Faol (kira oladi)", default=True,
                                help_text="Belgini olib tashlasangiz — mijoz token bilan kira olmaydi, ochiq oynasi ham yopiladi")
-    telegram_id = models.BigIntegerField("Telegram ID", null=True, blank=True, editable=False)
+    telegram_id = models.BigIntegerField("Telegram ID", null=True, blank=True, editable=False, db_index=True)
     telegram_username = models.CharField("Telegram", max_length=255, blank=True, default="", editable=False)
     oxirgi_kirish = models.DateTimeField("Oxirgi kirish", null=True, blank=True, editable=False)
-    # Botda mijozning o'zi javob beradi (kod bog'langach bot so'raydi)
+    # Botda mijozning o'zi javob beradi (kod bog'langach bot so'raydi) va buyurtmalardan
     kontakt_ism = models.CharField("Ismi (botdan)", max_length=200, blank=True, default="")
-    manzil = models.CharField("Manzil (botdan)", max_length=300, blank=True, default="")
+    manzil = models.CharField("Manzil (botdan)", max_length=500, blank=True, default="")
+    oxirgi_lat = models.FloatField("Oxirgi latitude", null=True, blank=True, editable=False)
+    oxirgi_lon = models.FloatField("Oxirgi longitude", null=True, blank=True, editable=False)
     bot_qadam = models.CharField("Botdagi savol", max_length=20, blank=True, default="", editable=False)
+    buyurtma_botda = models.BooleanField("Buyurtma botida", default=False, editable=False)
+    bot_faol = models.BooleanField("Botni bloklamagan", default=True, editable=False)
     yaratilgan_vaqti = models.DateTimeField("Yaratilgan", auto_now_add=True)
 
     def save(self, *args, **kwargs):
-        if not self.token:
+        # Admin yaratgan yozuv — token; bot foydalanuvchisi (telegram_id bilan) tokensiz yaratiladi
+        if self._state.adding and not self.token and not self.telegram_id:
             self.token = yangi_token()
         super().save(*args, **kwargs)
 
+    @property
+    def nomi(self):
+        return self.ism or self.kontakt_ism or self.telegram_username or (
+            f"Telegram {self.telegram_id}" if self.telegram_id else f"Token {(self.token or '')[:4]}…")
+
+    @property
+    def turi(self):
+        if self.token and self.telegram_id:
+            return "mijoz"
+        return "token" if self.token else "foydalanuvchi"
+
     def __str__(self):
-        return self.ism
+        return self.nomi
+
+    @classmethod
+    def telegramdan(cls, tg_id, username="", ism=""):
+        """Telegram foydalanuvchisi yozuvini topadi (tokenlisi ustun) yoki tokensiz yaratadi."""
+        m = cls.objects.filter(telegram_id=tg_id).order_by(models.F("token").asc(nulls_last=True), "pk").first()
+        if not m:
+            m = cls(telegram_id=tg_id, kontakt_ism=(ism or "")[:200])
+        if username:
+            m.telegram_username = username
+        if ism and not m.kontakt_ism:
+            m.kontakt_ism = ism[:200]
+        m.save()
+        return m
+
+    def birlashtir(self):
+        """Token Telegram'ga bog'langach: shu Telegram'dagi tokensiz foydalanuvchi yozuvini shunga qo'shadi."""
+        if not self.telegram_id:
+            return
+        maydonlar = ["telefon", "kontakt_ism", "manzil", "oxirgi_lat", "oxirgi_lon", "telegram_username"]
+        for f in OptomMijoz.objects.filter(telegram_id=self.telegram_id, token__isnull=True).exclude(pk=self.pk):
+            for k in maydonlar:
+                if not getattr(self, k) and getattr(f, k):
+                    setattr(self, k, getattr(f, k))
+            self.buyurtma_botda = self.buyurtma_botda or f.buyurtma_botda
+            self.bot_faol = f.bot_faol if f.buyurtma_botda else self.bot_faol
+            if f.izoh:
+                self.izoh = (self.izoh + "\n" + f.izoh).strip()
+            f.xabarlar.update(mijoz=self)
+            f.delete()
+        self.save()
 
     class Meta:
         verbose_name = "Optom mijoz"
         verbose_name_plural = "Optom mijozlar"
-        ordering = ["ism"]
+        ordering = ["-yaratilgan_vaqti"]
 
 
 class OptomMahsulot(models.Model):
@@ -222,7 +276,7 @@ class OptomAriza(models.Model):
     # ── Billz (core.billz umumiy funksiyalari uchun) ──
     @property
     def billz_izoh(self):
-        return f"Kudo OPTOM ariza #{self.id} — {self.mijoz.ism}"
+        return f"Kudo OPTOM ariza #{self.id} — {self.mijoz.nomi}"
 
     def billz_qatorlar(self):
         return [{"nomi": q.nomi, "soni": q.dona_soni, "sku": q.mahsulot.amaldagi_sku() if q.mahsulot_id else ""}

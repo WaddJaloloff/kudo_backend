@@ -1,6 +1,6 @@
 from django import forms
 from django.contrib import admin, messages
-from django.db.models import Count
+from django.db.models import Q, Count
 from django.http import HttpResponseRedirect
 from django.shortcuts import redirect
 from django.urls import path, reverse
@@ -29,6 +29,25 @@ def _rasm(url, h=48):
 
 
 # ── Mijozlar ────────────────────────────────────────────────────────
+class TuriFiltr(admin.SimpleListFilter):
+    title = "Turi"
+    parameter_name = "turi"
+
+    def lookups(self, request, model_admin):
+        return (("token", "Token (hali kiritilmagan)"), ("foydalanuvchi", "Foydalanuvchi (tokensiz)"),
+                ("mijoz", "Optom mijoz (token kiritilgan)"))
+
+    def queryset(self, request, qs):
+        v = self.value()
+        if v == "token":
+            return qs.filter(token__isnull=False, telegram_id__isnull=True)
+        if v == "foydalanuvchi":
+            return qs.filter(token__isnull=True)
+        if v == "mijoz":
+            return qs.filter(token__isnull=False, telegram_id__isnull=False)
+        return qs
+
+
 class OptomXabarInline(admin.TabularInline):
     model = OptomXabar
     extra = 0
@@ -44,15 +63,17 @@ class OptomXabarInline(admin.TabularInline):
 @admin.register(OptomMijoz)
 class OptomMijozAdmin(admin.ModelAdmin):
     inlines = [OptomXabarInline]
-    list_display = ("ism", "kontakt_ism", "telefon", "manzil", "token_qisqa", "faol", "arizalar_soni", "telegram_username", "oxirgi_kirish")
+    list_display = ("nomi_k", "turi_k", "telefon", "manzil", "token_qisqa", "faol", "arizalar_soni",
+                    "telegram_username", "oxirgi_kirish")
+    list_display_links = ("nomi_k",)
     list_editable = ("faol",)
-    list_filter = ("faol",)
-    search_fields = ("ism", "kontakt_ism", "telefon", "manzil", "telegram_username")
+    list_filter = (TuriFiltr, "faol", "buyurtma_botda")
+    search_fields = ("ism", "kontakt_ism", "token", "telefon", "manzil", "telegram_username")
     actions = ["faolsizlantirish", "faollashtirish", "token_yangilash"]
 
     def get_fields(self, request, obj=None):
-        if obj is None:
-            return ("ism", "telefon", "izoh")
+        if obj is None:  # token yaratiladi; qolgan ma'lumotlarni mijoz botda o'zi to'ldiradi
+            return ("ism", "izoh")
         return ("ism", "kontakt_ism", "telefon", "manzil", "izoh", "faol", "token_korinishi",
                 "telegram_username", "bot_holati", "oxirgi_kirish")
 
@@ -78,10 +99,23 @@ class OptomMijozAdmin(admin.ModelAdmin):
 
     @admin.display(description="Token")
     def token_qisqa(self, obj):
-        return f"{obj.token[:4]}…{obj.token[-4:]}"
+        return f"{obj.token[:4]}…{obj.token[-4:]}" if obj.token else "—"
+
+    @admin.display(description="Nomi", ordering="ism")
+    def nomi_k(self, obj):
+        return obj.nomi
+
+    @admin.display(description="Turi")
+    def turi_k(self, obj):
+        rang, matn = {"token": ("#b45309", "Token (hali kiritilmagan)"),
+                      "foydalanuvchi": ("#475569", "Foydalanuvchi (tokensiz)"),
+                      "mijoz": ("#15803d", "Optom mijoz")}[obj.turi]
+        return format_html('<span style="color:{};font-weight:600">{}</span>', rang, matn)
 
     @admin.display(description="Kirish tokeni")
     def token_korinishi(self, obj):
+        if not obj.token:
+            return "Token yo'q. Ro'yxatda «Token berish» amalini tanlasangiz, shu foydalanuvchiga token yaratiladi."
         bot = xizmat.webapp_url()
         matn = (f"Assalomu alaykum! KUDO optom do'koniga kirish uchun kodingiz:\n{obj.token}\n\n"
                 f"Botni oching, «Optom do'kon» tugmasini bosing va shu kodni kiriting.")
@@ -98,7 +132,7 @@ class OptomMijozAdmin(admin.ModelAdmin):
 
     def response_add(self, request, obj, post_url_continue=None):
         self.message_user(request, mark_safe(
-            f"«{obj.ism}» yaratildi. Token: <b style='font-family:monospace;font-size:16px'>{obj.token}</b> "
+            f"«{obj.nomi}» yaratildi. Token: <b style='font-family:monospace;font-size:16px'>{obj.token}</b> "
             f"— uni mijozga bering."), messages.SUCCESS)
         return HttpResponseRedirect(reverse("admin:optom_optommijoz_change", args=[obj.pk]))
 
@@ -112,9 +146,13 @@ class OptomMijozAdmin(admin.ModelAdmin):
         n = queryset.update(faol=True)
         self.message_user(request, f"{n} ta mijoz yana kira oladi")
 
-    @admin.action(description="Yangi token berish (eskisi ishlamay qoladi, Telegram bog'lanishi ham bekor bo'ladi)")
+    @admin.action(description="Token berish / yangilash (eski token ishlamay qoladi)")
     def token_yangilash(self, request, queryset):
         for m in queryset:
+            if not m.token:  # tokensiz foydalanuvchi — token shu Telegram akkauntga bog'langan holda beriladi
+                m.token = yangi_token()
+                m.save(update_fields=["token"])
+                continue
             m.token = yangi_token()
             m.telegram_id = None
             m.telegram_username = ""
@@ -380,10 +418,80 @@ class OptomArizaAdmin(admin.ModelAdmin):
 
 @admin.register(OptomTolov)
 class OptomTolovAdmin(admin.ModelAdmin):
+    """Menyuda «To'lovlar»: sayt buyurtmalari (Payme) va optom arizalar (Payme/Uzum) to'lovlari bitta ro'yxatda."""
     list_display = ("tizim", "tashqi_id", "ariza", "summa", "holat")
     list_filter = ("tizim", "holat")
     readonly_fields = [f.name for f in OptomTolov._meta.fields]
+    HOLATLAR = {1: "Kutilmoqda", 2: "To'landi", -1: "Bekor qilindi", -2: "Qaytarildi"}
 
     def has_add_permission(self, request):
         return False
+
+    def changelist_view(self, request, extra_context=None):
+        from datetime import datetime
+
+        from django.template.response import TemplateResponse
+        from django.utils import timezone as tz
+
+        from core.models import PaymeTranzaksiya
+
+        manba, tizim, holat = (request.GET.get(k, "") for k in ("manba", "tizim", "holat"))
+        q = (request.GET.get("q") or "").strip()
+        qatorlar = []
+        if manba in ("", "sayt") and tizim in ("", "payme"):
+            qs = PaymeTranzaksiya.objects.select_related("buyurtma")
+            if holat:
+                qs = qs.filter(holat=int(holat))
+            if q:
+                qs = qs.filter(Q(payme_id__icontains=q) | Q(buyurtma__ism__icontains=q)
+                               | Q(buyurtma__telefon__icontains=q) | Q(buyurtma_id__iexact=q if q.isdigit() else -1))
+            for t in qs.order_by("-pk")[:500]:
+                qatorlar.append({"vaqt": t.yaratilgan_vaqti, "manba": "Sayt", "tizim": "Payme", "id": t.payme_id,
+                                 "nima": f"Buyurtma #{t.buyurtma_id}", "kim": t.buyurtma.ism,
+                                 "nima_url": reverse("admin:core_buyurtma_change", args=[t.buyurtma_id]),
+                                 "url": reverse("admin:core_paymetranzaksiya_change", args=[t.pk]),
+                                 "summa": t.summa // 100, "holat": t.holat})
+        if manba in ("", "optom"):
+            qs = OptomTolov.objects.select_related("ariza__mijoz")
+            if tizim:
+                qs = qs.filter(tizim=tizim)
+            if holat:
+                qs = qs.filter(holat=int(holat))
+            if q:
+                qs = qs.filter(Q(tashqi_id__icontains=q) | Q(ariza__mijoz__ism__icontains=q)
+                               | Q(ariza__mijoz__kontakt_ism__icontains=q) | Q(ariza_id__iexact=q if q.isdigit() else -1))
+            for t in qs.order_by("-pk")[:500]:
+                qatorlar.append({"vaqt": t.yaratilgan_vaqti, "manba": "Optom", "tizim": t.get_tizim_display(),
+                                 "id": t.tashqi_id, "nima": f"Ariza #{t.ariza_id}", "kim": t.ariza.mijoz.nomi,
+                                 "nima_url": reverse("admin:optom_optomariza_change", args=[t.ariza_id]),
+                                 "url": reverse("admin:optom_optomtolov_change", args=[t.pk]),
+                                 "summa": t.summa // 100, "holat": t.holat})
+        qatorlar.sort(key=lambda r: r["vaqt"] or 0, reverse=True)
+        for r in qatorlar:
+            r["vaqt_k"] = (datetime.fromtimestamp(r["vaqt"] / 1000, tz.get_current_timezone())
+                           if r["vaqt"] else None)
+            r["holat_k"] = self.HOLATLAR.get(r["holat"], r["holat"])
+            r["summa_k"] = som(r["summa"])
+        jami = sum(r["summa"] for r in qatorlar if r["holat"] == 2)
+
+        def tugmalar(kalit, variantlar):
+            natija = []
+            for v, nom in variantlar:
+                p = request.GET.copy()
+                if v:
+                    p[kalit] = v
+                else:
+                    p.pop(kalit, None)
+                natija.append({"nom": nom, "url": "?" + p.urlencode(), "tanlangan": request.GET.get(kalit, "") == v})
+            return natija
+
+        ctx = {**self.admin_site.each_context(request), "title": "To'lovlar", "opts": self.model._meta,
+               "qatorlar": qatorlar, "jami": som(jami), "q": q,
+               "guruhlar": [("Qayerdan", tugmalar("manba", [("", "Hammasi"), ("sayt", "Sayt (kudo.uz)"),
+                                                           ("optom", "Optom")])),
+                            ("Tizim", tugmalar("tizim", [("", "Hammasi"), ("payme", "Payme"), ("uzum", "Uzum")])),
+                            ("Holat", tugmalar("holat", [("", "Hammasi"), ("2", "To'landi"), ("1", "Kutilmoqda"),
+                                                         ("-1", "Bekor"), ("-2", "Qaytarildi")]))],
+               **(extra_context or {})}
+        return TemplateResponse(request, "admin/optom/tolovlar.html", ctx)
 

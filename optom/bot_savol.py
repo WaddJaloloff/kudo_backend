@@ -86,7 +86,7 @@ def javob(m, matn="", kontakt_telefon=""):
         _yubor(m.telegram_id, "Rahmat! Ma'lumotlaringiz saqlandi.\n\nBuyurtma uchun «Optom do'kon» tugmasini "
                               "bosing. Savolingiz bo'lsa, shu yerga yozing — menejerga yetkaziladi.",
                {"remove_keyboard": True})
-        xizmat.adminga(f"Mijoz ma'lumotlari to'ldirildi\nMijoz: {html.escape(m.ism)}\n"
+        xizmat.adminga(f"Mijoz ma'lumotlari to'ldirildi\nMijoz: {html.escape(m.nomi)}\n"
                        f"Ism: {html.escape(m.kontakt_ism)}\nTelefon: {html.escape(m.telefon)}\n"
                        f"Manzil: {html.escape(m.manzil)}")
     return True
@@ -98,6 +98,6 @@ def xabar_saqla(m, matn):
     if not matn:
         return None
     x = OptomXabar.objects.create(mijoz=m, matn=matn[:4000])
-    xizmat.adminga(f"Mijoz xabari\nMijoz: {html.escape(m.ism)}"
+    xizmat.adminga(f"Mijoz xabari\nMijoz: {html.escape(m.nomi)}"
                    + (f" ({html.escape(m.telefon)})" if m.telefon else "") + f"\n\n{html.escape(matn[:3000])}")
     return x

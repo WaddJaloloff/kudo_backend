@@ -226,28 +226,6 @@ class MahsulotVariantRasmi(models.Model):
         ordering = ["tartib", "id"]
 
 
-class BotMijoz(models.Model):
-    """Buyurtma botidan foydalangan mijoz — status xabarlari va rassilka uchun."""
-
-    telegram_id = models.BigIntegerField("Telegram ID", unique=True)
-    telegram_username = models.CharField("Username", max_length=255, blank=True, default="")
-    ism = models.CharField("Ism", max_length=200, blank=True, default="")
-    telefon = models.CharField("Telefon", max_length=20, blank=True, default="")
-    faol = models.BooleanField("Faol", default=True, help_text="Botni bloklagan bo'lsa — o'chadi")
-    oxirgi_manzil = models.TextField("Oxirgi manzil", blank=True, default="")
-    oxirgi_lat = models.FloatField("Oxirgi latitude", null=True, blank=True)
-    oxirgi_lon = models.FloatField("Oxirgi longitude", null=True, blank=True)
-    yaratilgan_vaqti = models.DateTimeField("Yaratilgan vaqti", auto_now_add=True)
-
-    def __str__(self):
-        return f"{self.ism or self.telegram_username or self.telegram_id}"
-
-    class Meta:
-        verbose_name = "BuyurtmaBot foydalanuvchisi"
-        verbose_name_plural = "BuyurtmaBot foydalanuvchilari"
-        ordering = ["-yaratilgan_vaqti"]
-
-
 class Buyurtma(models.Model):
     """Mijozdan kelgan buyurtma"""
 

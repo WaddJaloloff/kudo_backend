@@ -339,7 +339,23 @@ class AdminTests(Asos):
         self.assertNotIn("/admin/optom/optomchegirma/", menyu)
         self.assertNotIn("/admin/optom/optommahsulot/", menyu)
         self.assertNotIn("/admin/core/billztovar/", menyu)
-        self.assertIn("/admin/core/botmijoz/", menyu)
+        self.assertNotIn("/admin/core/paymetranzaksiya/", menyu)
+        self.assertIn("/admin/optom/optomtolov/", menyu)
+        self.assertEqual(self.client.get("/admin/optom/optommijoz/?turi=foydalanuvchi").status_code, 200)
+
+    def test_tolovlar_bir_joyda(self):
+        from core.models import Buyurtma, PaymeTranzaksiya
+        a = self.ariza()
+        OptomTolov.objects.create(tizim="uzum", tashqi_id="UZ-1", ariza=a, summa=500_000, holat=2,
+                                  yaratilgan_vaqti=2_000)
+        b = Buyurtma.objects.create(ism="Sayt mijoz", telefon="+998900000000")
+        PaymeTranzaksiya.objects.create(payme_id="PM-1", buyurtma=b, summa=1_000_000, holat=2, yaratilgan_vaqti=1_000)
+        r = self.client.get("/admin/optom/optomtolov/")
+        self.assertContains(r, "UZ-1")
+        self.assertContains(r, "PM-1")
+        r = self.client.get("/admin/optom/optomtolov/?manba=sayt")
+        self.assertNotContains(r, "UZ-1")
+        self.assertContains(r, "Sayt mijoz")
 
     def test_mahsulot_optomga_bir_bosishda(self):
         m = Mahsulot.objects.create(nomi="Kolodka", tavsifi="t", narx=80_000, billz_sku="KL-1", billz_qoldiq=5,
@@ -439,3 +455,33 @@ class BotSavolTests(Asos):
         r = self.client.get(f"/admin/optom/optommijoz/{self.mijoz.pk}/change/")
         self.assertContains(r, "Salom, menejer")
         self.assertContains(r, "Telegram hali bog")
+
+
+class MijozBirlashishTests(Asos):
+    def test_token_kiritilganda_foydalanuvchi_bilan_birlashadi(self):
+        from .models import OptomXabar
+        f = OptomMijoz.telegramdan(777, "@ali", "Ali")
+        self.assertIsNone(f.token)
+        self.assertEqual(f.turi, "foydalanuvchi")
+        f.telefon = "+998901112233"
+        f.manzil = "Chilonzor"
+        f.buyurtma_botda = True
+        f.save()
+        OptomXabar.objects.create(mijoz=f, matn="salom")
+        t = OptomMijoz.objects.create()  # admin yaratgan token, ma'lumotsiz
+        self.assertEqual(t.turi, "token")
+        t.telegram_id = 777
+        t.save()
+        t.birlashtir()
+        t.refresh_from_db()
+        self.assertEqual(t.turi, "mijoz")
+        self.assertEqual((t.telefon, t.manzil, t.kontakt_ism, t.telegram_username), ("+998901112233", "Chilonzor", "Ali", "@ali"))
+        self.assertTrue(t.buyurtma_botda)
+        self.assertEqual(OptomMijoz.objects.filter(telegram_id=777).count(), 1)
+        self.assertEqual(t.xabarlar.count(), 1)
+        self.assertEqual(OptomMijoz.telegramdan(777).pk, t.pk)
+
+    def test_tokensiz_yozuv_bilan_kirib_bolmaydi(self):
+        OptomMijoz.telegramdan(778)
+        self.c.credentials(HTTP_X_OPTOM_TOKEN="")
+        self.assertEqual(self.c.get("/api/optom/katalog/").status_code, 401)
